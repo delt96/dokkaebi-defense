@@ -5,7 +5,7 @@ import { laneOf } from './lane';
 import { toTicks } from './flow';
 import { gradeValue, summonOddsForRound } from './data';
 import { takeToken } from './econ/ledger';
-import { blockCells, coverOwners, footprint, hasFreeCell, isBigDef, isFreeCell, ownerSlot } from './big';
+import { blockCells, boardOf, boardOwners, hasFreeCell, isFreeCell, ownerSlot, type Board } from './big';
 
 const unitCache = new WeakMap<GameData, Map<string, UnitDef>>();
 export function unitDefFast(data: GameData, id: string): UnitDef {
@@ -103,42 +103,46 @@ registerCommand('summon', (state, _cmd, events) => {
 
 const validSlot = (state: GameState, i: number) => Number.isInteger(i) && i >= 0 && i < state.slots.length;
 
-function moveBig(state: GameState, anchor: number, to: number): RejectReason | null {
-  const target = validSlot(state, to) ? blockCells(laneOf(state), to) : null;
-  if (!target || !target.every(c => state.open[c])) return 'closedSlot';
-  const owners = coverOwners(state);
+function moveBig<U extends { defId: string }>(b: Board<U>, owners: number[], anchor: number, to: number): RejectReason | null {
+  const target = blockCells(b.grid, to);
+  if (!target || !target.every(c => b.open[c])) return 'closedSlot';
   for (const c of target) {
     const o = owners[c]!;
-    if (o >= 0 && o !== anchor && isBigDef(unitDefFast(state.data, state.slots[o]!.defId))) return 'blocked';
+    if (o >= 0 && o !== anchor && b.isBig(b.slots[o]!.defId)) return 'blocked';
   }
   if (anchor === to) return null;
-  const old = footprint(state, anchor);
+  const old = blockCells(b.grid, anchor) ?? [anchor];
   const displaced = target.filter(c => !old.includes(c));
   const vacated = old.filter(c => !target.includes(c));
-  const big = state.slots[anchor]!;
-  state.slots[anchor] = null;
+  const big = b.slots[anchor]!;
+  b.slots[anchor] = null;
   displaced.forEach((c, k) => {
-    state.slots[vacated[k]!] = state.slots[c] ?? null;
-    state.slots[c] = null;
+    b.slots[vacated[k]!] = b.slots[c] ?? null;
+    b.slots[c] = null;
   });
-  state.slots[to] = big;
+  b.slots[to] = big;
   return null;
 }
 
-registerCommand('move', (state, cmd) => {
-  if (cmd.type !== 'move') return 'unknown';
-  if (!validSlot(state, cmd.from)) return 'noUnit';
-  const from = ownerSlot(state, cmd.from);
-  if (!state.slots[from]) return 'noUnit';
-  if (isBigDef(unitDefFast(state.data, state.slots[from]!.defId))) return moveBig(state, from, cmd.to);
-  if (!validSlot(state, cmd.to) || !state.open[cmd.to]) return 'closedSlot';
-  if (footprint(state, ownerSlot(state, cmd.to)).length > 1) return 'blocked';
-  if (cmd.from === cmd.to) return null;
-  const a = state.slots[from]!;
-  state.slots[from] = state.slots[cmd.to] ?? null;
-  state.slots[cmd.to] = a;
+/** The move rule: `from` may be any cell of a 2x2 unit, `to` is the cell (or for a 2x2 unit the anchor) to go to. */
+export function moveOnBoard<U extends { defId: string }>(b: Board<U>, from: number, to: number): RejectReason | null {
+  const valid = (i: number) => Number.isInteger(i) && i >= 0 && i < b.slots.length;
+  if (!valid(from)) return 'noUnit';
+  const owners = boardOwners(b);
+  const src = owners[from]! >= 0 ? owners[from]! : from;
+  const unit = b.slots[src];
+  if (!unit) return 'noUnit';
+  if (b.isBig(unit.defId)) return valid(to) ? moveBig(b, owners, src, to) : 'closedSlot';
+  if (!valid(to) || !b.open[to]) return 'closedSlot';
+  const o = owners[to]!;
+  if (o >= 0 && b.isBig(b.slots[o]!.defId) && blockCells(b.grid, o)) return 'blocked';
+  if (from === to) return null;
+  b.slots[src] = b.slots[to] ?? null;
+  b.slots[to] = unit;
   return null;
-});
+}
+
+registerCommand('move', (state, cmd) => (cmd.type === 'move' ? moveOnBoard(boardOf(state), cmd.from, cmd.to) : 'unknown'));
 
 registerCommand('sell', (state, cmd) => {
   if (cmd.type !== 'sell') return 'unknown';

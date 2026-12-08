@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   applyCommand, parseClientCommand, toWire, step, tameCheck, auraAttackPower, blockCells, blockCenter, coverOwners, createGame, footprint, inRange, slotDistance, freeBlocks, isFreeCell, laneOf, loadGameData,
-  nearestBlock, ownerSlot, unitOrigin, combineLockRound, combinePlan, storedMaterials,
+  nearestBlock, ownerSlot, unitOrigin, combineLockRound, combinePlan, storedMaterials, boardOwners, moveOnBoard,
 } from '../src/index';
 import { forceRound, placeUnitForTest, withoutMarketLock } from '../src/testing';
 import type { Command, Enemy, GameData, GameEvent, GameState } from '../src/types';
@@ -300,6 +300,28 @@ describe('moving a 2x2 unit', () => {
     expect(s.slots[0]!.id).toBe(b);
     expect(s.slots[1]!.id).toBe(a);
     expect(idsOf(s)).toContain(a);
+  });
+
+  test('moveOnBoard runs the same rule on a board of plain unit views', () => {
+    const slots: ({ id: number; defId: string } | null)[] = new Array(24).fill(null);
+    slots[8] = { id: 1, defId: 'B' };
+    slots[2] = { id: 2, defId: 's' };
+    slots[3] = { id: 3, defId: 's' };
+    slots[10] = { id: 4, defId: 's' };
+    const open = new Array(24).fill(true);
+    const b = { slots, open, grid: { cols: 6, rows: 4 }, isBig: (id: string) => id === 'B' };
+    expect(boardOwners(b).filter(o => o === 8)).toHaveLength(4);
+    expect(moveOnBoard(b, 10, 9)).toBe('blocked');
+    open[4] = false;
+    expect(moveOnBoard(b, 15, 3)).toBe('closedSlot');
+    open[4] = true;
+    expect(slots.map(u => u?.id ?? null)).toEqual(Object.assign(new Array(24).fill(null), { 2: 2, 3: 3, 8: 1, 10: 4 }));
+    expect(moveOnBoard(b, 15, 2)).toBeNull();
+    expect(slots[2]!.id).toBe(1);
+    expect([slots[14]!.id, slots[15]!.id]).toEqual([2, 3]);
+    expect(slots[8]).toBeNull();
+    expect(moveOnBoard(b, 10, 16)).toBeNull();
+    expect(slots[16]!.id).toBe(4);
   });
 
   test('freeBlocks skips blocks with a closed cell', () => {

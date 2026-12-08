@@ -1,4 +1,4 @@
-import type { GameState, UnitDef } from './types';
+import type { GameState, Unit, UnitDef } from './types';
 import { cellDistance, dist, laneOf, type Lane, type Vec2 } from './lane';
 import { unitDefFast } from './units';
 
@@ -6,7 +6,7 @@ export function isBigDef(def: Pick<UnitDef, 'grade'>): boolean {
   return def.grade >= 7;
 }
 
-export function blockCells(lane: Lane, anchor: number): number[] | null {
+export function blockCells(lane: Pick<Lane, 'cols' | 'rows'>, anchor: number): number[] | null {
   const { cols, rows } = lane;
   if (anchor < 0 || anchor >= cols * rows) return null;
   if (anchor % cols === cols - 1 || Math.floor(anchor / cols) === rows - 1) return null;
@@ -19,17 +19,32 @@ export function blockCenter(lane: Lane, anchor: number): Vec2 {
   return { x: (a.x + d.x) / 2, y: (a.y + d.y) / 2 };
 }
 
-export function coverOwners(state: GameState): number[] {
-  const lane = laneOf(state);
-  const owners = new Array<number>(state.slots.length).fill(-1);
-  for (let i = 0; i < state.slots.length; i++) {
-    const u = state.slots[i];
+/** A board as the move rule sees it, so the client can predict with the same code on the units it was sent. */
+export interface Board<U extends { defId: string } = Unit> {
+  slots: (U | null)[];
+  open: readonly boolean[];
+  grid: Pick<Lane, 'cols' | 'rows'>;
+  isBig(defId: string): boolean;
+}
+
+export function boardOf(state: GameState): Board {
+  return { slots: state.slots, open: state.open, grid: laneOf(state), isBig: id => isBigDef(unitDefFast(state.data, id)) };
+}
+
+export function boardOwners<U extends { defId: string }>(b: Board<U>): number[] {
+  const owners = new Array<number>(b.slots.length).fill(-1);
+  for (let i = 0; i < b.slots.length; i++) {
+    const u = b.slots[i];
     if (!u) continue;
     owners[i] = i;
-    if (!isBigDef(unitDefFast(state.data, u.defId))) continue;
-    for (const c of blockCells(lane, i) ?? []) owners[c] = i;
+    if (!b.isBig(u.defId)) continue;
+    for (const c of blockCells(b.grid, i) ?? []) owners[c] = i;
   }
   return owners;
+}
+
+export function coverOwners(state: GameState): number[] {
+  return boardOwners(boardOf(state));
 }
 
 export function ownerSlot(state: GameState, i: number): number {

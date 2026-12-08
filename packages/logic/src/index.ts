@@ -26,7 +26,7 @@ export {
   spawnDue, payRoundEnd, trackLimit, startRound, spawnEnemy, moveEnemies, finishGame,
   enemySpeed, waveOf, toTicks, TICKS_PER_SECOND, enemyDefFast,
 } from './flow';
-export { rollSummon, chooseSlot, pityPick, unitDefFast } from './units';
+export { rollSummon, chooseSlot, pityPick, unitDefFast, moveOnBoard } from './units';
 export {
   availableRecipes, combineEatenItems, combineEatsItem, combinePlan, missingMaterials, needsEvolve, recipesUsing, storedMaterials, type CombinePlan,
 } from './combine';
