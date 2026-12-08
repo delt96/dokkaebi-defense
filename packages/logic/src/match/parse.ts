@@ -149,7 +149,7 @@ export function toWire(cmd: OutgoingCommand, lane?: GameState): Omit<WireCommand
         type: 'move',
         args: {
           from: cmd.from, to: cmd.to,
-          unitId: cmd.unitId ?? idAt(cmd.from),
+          unitId: cmd.unitId ?? ownerIdAt(cmd.from),
           toUnitId: cmd.toUnitId !== undefined ? cmd.toUnitId : idAt(cmd.to),
         },
       };

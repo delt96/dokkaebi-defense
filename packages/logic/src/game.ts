@@ -62,7 +62,7 @@ const isSlotIndex = (lane: GameState, i: unknown): i is number =>
 
 function staleUnit(lane: GameState, cmd: Command): boolean {
   if (cmd.type === 'move') {
-    if (cmd.unitId !== undefined && isSlotIndex(lane, cmd.from) && lane.slots[cmd.from]?.id !== cmd.unitId) return true;
+    if (cmd.unitId !== undefined && isSlotIndex(lane, cmd.from) && lane.slots[ownerSlot(lane, cmd.from)]?.id !== cmd.unitId) return true;
     if (cmd.toUnitId !== undefined && isSlotIndex(lane, cmd.to) && (lane.slots[cmd.to]?.id ?? null) !== cmd.toUnitId) return true;
     return false;
   }

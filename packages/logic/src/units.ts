@@ -1,11 +1,11 @@
-import type { GameData, GameEvent, GameState, Unit, UnitDef } from './types';
+import type { GameData, GameEvent, GameState, RejectReason, Unit, UnitDef } from './types';
 import { nextFloat } from './rng';
 import { registerCommand } from './registry';
 import { laneOf } from './lane';
 import { toTicks } from './flow';
 import { gradeValue, summonOddsForRound } from './data';
 import { takeToken } from './econ/ledger';
-import { hasFreeCell, isFreeCell, ownerSlot } from './big';
+import { blockCells, coverOwners, footprint, hasFreeCell, isBigDef, isFreeCell, ownerSlot } from './big';
 
 const unitCache = new WeakMap<GameData, Map<string, UnitDef>>();
 export function unitDefFast(data: GameData, id: string): UnitDef {
@@ -103,13 +103,39 @@ registerCommand('summon', (state, _cmd, events) => {
 
 const validSlot = (state: GameState, i: number) => Number.isInteger(i) && i >= 0 && i < state.slots.length;
 
+function moveBig(state: GameState, anchor: number, to: number): RejectReason | null {
+  const target = validSlot(state, to) ? blockCells(laneOf(state), to) : null;
+  if (!target || !target.every(c => state.open[c])) return 'closedSlot';
+  const owners = coverOwners(state);
+  for (const c of target) {
+    const o = owners[c]!;
+    if (o >= 0 && o !== anchor && isBigDef(unitDefFast(state.data, state.slots[o]!.defId))) return 'blocked';
+  }
+  if (anchor === to) return null;
+  const old = footprint(state, anchor);
+  const displaced = target.filter(c => !old.includes(c));
+  const vacated = old.filter(c => !target.includes(c));
+  const big = state.slots[anchor]!;
+  state.slots[anchor] = null;
+  displaced.forEach((c, k) => {
+    state.slots[vacated[k]!] = state.slots[c] ?? null;
+    state.slots[c] = null;
+  });
+  state.slots[to] = big;
+  return null;
+}
+
 registerCommand('move', (state, cmd) => {
   if (cmd.type !== 'move') return 'unknown';
-  if (!validSlot(state, cmd.from) || !state.slots[cmd.from]) return 'noUnit';
+  if (!validSlot(state, cmd.from)) return 'noUnit';
+  const from = ownerSlot(state, cmd.from);
+  if (!state.slots[from]) return 'noUnit';
+  if (isBigDef(unitDefFast(state.data, state.slots[from]!.defId))) return moveBig(state, from, cmd.to);
   if (!validSlot(state, cmd.to) || !state.open[cmd.to]) return 'closedSlot';
+  if (ownerSlot(state, cmd.to) !== cmd.to) return 'blocked';
   if (cmd.from === cmd.to) return null;
-  const a = state.slots[cmd.from]!;
-  state.slots[cmd.from] = state.slots[cmd.to] ?? null;
+  const a = state.slots[from]!;
+  state.slots[from] = state.slots[cmd.to] ?? null;
   state.slots[cmd.to] = a;
   return null;
 });

@@ -280,7 +280,7 @@ export type RejectReason = 'ended' | 'noToken' | 'noSlot' | 'noUnit' | 'closedSl
   | 'marketClosed' | 'marketLocked' | 'gambleRound' | 'gambleLimit' | 'huntClosed' | 'huntOut' | 'noTarget' | 'tameCondition'
   | 'cooldown' | 'noJige' | 'notEvolved'
   | 'notStorable' | 'nothingToStore' | 'notStored' | 'slotTaken'
-  | 'itemLimit' | 'noItem' | 'itemTooEarly' | 'notTamed';
+  | 'itemLimit' | 'noItem' | 'itemTooEarly' | 'notTamed' | 'blocked';
 export type HitEffect = 'crit' | 'execute' | 'explosion';
 
 export type GameEvent =

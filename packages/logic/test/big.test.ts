@@ -194,3 +194,115 @@ describe('cells under a 2x2 unit stay taken', () => {
     expect(s.slots[8]).toBeNull();
   });
 });
+
+describe('moving a 2x2 unit', () => {
+  function board(bigAt: number) {
+    const s = createGame(dataWithBigUnit(), 1);
+    s.open.fill(true);
+    const big = placeUnitForTest(s, BIG_ID, bigAt);
+    return { s, big };
+  }
+  const mv = (s: GameState, cmd: Command) => applyCommand(s, cmd, []);
+  const idsOf = (s: GameState) => s.slots.map(u => u?.id ?? null);
+
+  test('no overlap: small units go into the cells the block leaves, in order', () => {
+    const { s, big } = board(0);
+    const small = new Map<number, number>();
+    for (const c of [3, 4, 9]) small.set(c, placeUnitForTest(s, 'jipsin', c).id);
+    expect(mv(s, { type: 'move', from: 0, to: 3 })).toBeNull();
+    expect(s.slots[3]).toBe(big);
+    expect(s.slots[0]!.id).toBe(small.get(3));
+    expect(s.slots[1]!.id).toBe(small.get(4));
+    expect(s.slots[6]!.id).toBe(small.get(9));
+    expect(s.slots[7]).toBeNull();
+    for (const c of [4, 9, 10]) expect(s.slots[c]).toBeNull();
+  });
+
+  test('overlap of two cells', () => {
+    const { s, big } = board(8);
+    const a = placeUnitForTest(s, 'jipsin', 10).id;
+    const b = placeUnitForTest(s, 'jipsin', 16).id;
+    expect(mv(s, { type: 'move', from: 8, to: 9 })).toBeNull();
+    expect(s.slots[9]).toBe(big);
+    expect(s.slots[8]!.id).toBe(a);
+    expect(s.slots[14]!.id).toBe(b);
+    expect(s.slots[10]).toBeNull();
+    expect(s.slots[16]).toBeNull();
+  });
+
+  test('overlap of one cell', () => {
+    const { s, big } = board(8);
+    const a = placeUnitForTest(s, 'jipsin', 16).id;
+    const b = placeUnitForTest(s, 'jipsin', 21).id;
+    const c = placeUnitForTest(s, 'jipsin', 22).id;
+    expect(mv(s, { type: 'move', from: 8, to: 15 })).toBeNull();
+    expect(s.slots[15]).toBe(big);
+    expect(s.slots[8]!.id).toBe(a);
+    expect(s.slots[9]!.id).toBe(b);
+    expect(s.slots[14]!.id).toBe(c);
+    for (const i of [16, 21, 22]) expect(s.slots[i]).toBeNull();
+  });
+
+  test('from a covered cell moves the anchor unit', () => {
+    const { s, big } = board(8);
+    expect(mv(s, { type: 'move', from: 15, to: 0 })).toBeNull();
+    expect(s.slots[0]).toBe(big);
+    expect(s.slots[8]).toBeNull();
+  });
+
+  test('covered from carries the anchor unit id through the stale check', () => {
+    const { s, big } = board(8);
+    expect(mv(s, { type: 'move', from: 15, to: 0, unitId: big.id + 1000 })).toBe('staleUnit');
+    expect(s.slots[8]).toBe(big);
+    expect(mv(s, { type: 'move', from: 15, to: 0, unitId: big.id })).toBeNull();
+    expect(s.slots[0]).toBe(big);
+  });
+
+  test('wire move from a covered cell carries the anchor id', () => {
+    const { s, big } = board(8);
+    const w = toWire({ type: 'move', from: 15, to: 0 }, s);
+    expect(w.args).toMatchObject({ from: 15, unitId: big.id });
+  });
+
+  test('refusals leave the board untouched', () => {
+    const { s } = board(8);
+    placeUnitForTest(s, 'jipsin', 0);
+    placeUnitForTest(s, BIG_ID, 3);
+    const before = structuredClone(s.slots);
+    expect(mv(s, { type: 'move', from: 8, to: 5 })).toBe('closedSlot');
+    expect(mv(s, { type: 'move', from: 8, to: 18 })).toBe('closedSlot');
+    expect(mv(s, { type: 'move', from: 8, to: 9 })).toBe('blocked');
+    expect(mv(s, { type: 'move', from: 8, to: 2 })).toBe('blocked');
+    expect(mv(s, { type: 'move', from: 0, to: 4 })).toBe('blocked');
+    expect(mv(s, { type: 'move', from: 0, to: 15 })).toBe('blocked');
+    expect(s.slots).toEqual(before);
+  });
+
+  test('a closed cell in the target block is refused', () => {
+    const { s } = board(8);
+    s.open[1] = false;
+    const before = structuredClone(s.slots);
+    expect(mv(s, { type: 'move', from: 8, to: 0 })).toBe('closedSlot');
+    expect(s.slots).toEqual(before);
+  });
+
+  test('small units still swap as before', () => {
+    const { s } = board(8);
+    const a = placeUnitForTest(s, 'jipsin', 0).id;
+    const b = placeUnitForTest(s, 'jipsin', 1).id;
+    expect(mv(s, { type: 'move', from: 0, to: 1 })).toBeNull();
+    expect(s.slots[0]!.id).toBe(b);
+    expect(s.slots[1]!.id).toBe(a);
+    expect(idsOf(s)).toContain(a);
+  });
+
+  test('freeBlocks skips blocks with a closed cell', () => {
+    const s = createGame(dataWithBigUnit(), 1);
+    s.open.fill(true);
+    expect(freeBlocks(s)).toContain(0);
+    s.open[7] = false;
+    const blocks = freeBlocks(s);
+    for (const a of [0, 1, 6, 7]) expect(blocks).not.toContain(a);
+    expect(blocks).toContain(2);
+  });
+});
