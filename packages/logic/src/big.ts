@@ -92,3 +92,22 @@ export function slotDistance(state: GameState, a: number, b: number): number {
   for (const x of fa) for (const y of fb) best = Math.min(best, cellDistance(lane, x, y));
   return best;
 }
+
+export function pickBigBlock(state: GameState, used: ReadonlySet<number>): number | null {
+  const lane = laneOf(state);
+  const mid = { x: lane.cols / 2, y: lane.rows / 2 };
+  let best: number | null = null;
+  let bestKey: [number, number] = [0, 0];
+  for (const a of freeBlocks(state, used)) {
+    const touches = blockCells(lane, a)!.some(c => used.has(c)) ? 0 : 1;
+    const key: [number, number] = [touches, dist(blockCenter(lane, a), mid)];
+    if (best === null || key[0] < bestKey[0] || (key[0] === bestKey[0] && key[1] < bestKey[1] - 1e-12)) { best = a; bestKey = key; }
+  }
+  return best;
+}
+
+export function combineLockRound(state: GameState, result: string): number | null {
+  const from = state.data.balance.grade7FromRound;
+  if (from === undefined || !isBigDef(unitDefFast(state.data, result))) return null;
+  return state.round < from ? from : null;
+}

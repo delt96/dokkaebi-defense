@@ -1,17 +1,22 @@
 import { describe, expect, test } from 'vitest';
 import {
   applyCommand, parseClientCommand, toWire, step, tameCheck, auraAttackPower, blockCells, blockCenter, coverOwners, createGame, footprint, inRange, slotDistance, freeBlocks, isFreeCell, laneOf, loadGameData,
-  nearestBlock, ownerSlot, unitOrigin,
+  nearestBlock, ownerSlot, unitOrigin, combineLockRound, combinePlan,
 } from '../src/index';
 import { forceRound, placeUnitForTest, withoutMarketLock } from '../src/testing';
-import type { Command, Enemy, GameData, GameState } from '../src/types';
+import type { Command, Enemy, GameData, GameEvent, GameState } from '../src/types';
 
 export const BIG_ID = 'test_big7';
 
 export function dataWithBigUnit(): GameData {
   const base = loadGameData('stage3');
   const template = base.units[0]!;
-  return { ...base, units: [...base.units, { ...template, id: BIG_ID, name: 'big7', grade: 7, hidden: true }] };
+  return {
+    ...base,
+    units: [...base.units, { ...template, id: BIG_ID, name: 'big7', grade: 7, hidden: true }],
+    recipes: [...base.recipes, { result: BIG_ID, materials: ['bihyeongrang', 'gimseobang', 'jejuyeonggam'], cost: { coins: 100, buckwheat: 2 } }],
+    balance: { ...base.balance, grade7FromRound: 51 },
+  };
 }
 
 const lane = laneOf({ data: loadGameData('stage3') });
@@ -315,5 +320,68 @@ describe('moving a 2x2 unit', () => {
     const blocks = freeBlocks(s);
     for (const a of [0, 1, 6, 7]) expect(blocks).not.toContain(a);
     expect(blocks).toContain(2);
+  });
+});
+
+describe('combining a grade 7', () => {
+  const MATS = ['bihyeongrang', 'gimseobang', 'jejuyeonggam'];
+  function board(round: number, cells: number[]) {
+    const s = createGame(withoutMarketLock(dataWithBigUnit()), 1);
+    forceRound(s, round);
+    s.coins = 500;
+    s.buckwheat = 5;
+    cells.forEach((c, i) => placeUnitForTest(s, MATS[i]!, c));
+    return s;
+  }
+  const combine = (s: GameState, events: GameEvent[] = []) => applyCommand(s, { type: 'combine', result: BIG_ID }, events);
+
+  test('locked before round 51 and nothing changes', () => {
+    const s = board(50, [8, 9, 14]);
+    expect(combine(s)).toBe('locked');
+    expect(s.coins).toBe(500);
+    expect(s.buckwheat).toBe(5);
+    expect(s.slots.filter(Boolean)).toHaveLength(3);
+    expect(combineLockRound(s, BIG_ID)).toBe(51);
+    expect(combineLockRound(s, MATS[0]!)).toBeNull();
+  });
+  test('round 51 opens it and lands on the block holding a material', () => {
+    const s = board(51, [8, 9, 14]);
+    placeUnitForTest(s, 'jipsin', 15);
+    const events: any[] = [];
+    expect(combineLockRound(s, BIG_ID)).toBeNull();
+    expect(combine(s, events)).toBeNull();
+    expect(s.slots[15]!.defId).toBe('jipsin');
+    expect(s.slots[2]!.defId).toBe(BIG_ID);
+    expect(s.slots.filter(Boolean)).toHaveLength(2);
+    expect(s.coins).toBe(400);
+    expect(s.buckwheat).toBe(3);
+    expect(events.find(e => e.type === 'combine').slot).toBe(2);
+  });
+  test('the preview agrees with the command', () => {
+    const s = board(51, [8, 9, 14]);
+    expect(combinePlan(s, BIG_ID)!.resultSlot).toBe(8);
+  });
+  test('scattered materials with no free block are refused untouched', () => {
+    const s = board(51, [0, 4, 21]);
+    for (let i = 0; i < s.slots.length; i++) {
+      if (s.open[i] && !s.slots[i]) placeUnitForTest(s, 'jipsin', i);
+    }
+    const before = JSON.stringify(s.slots);
+    expect(freeBlocks(s, new Set([0, 4, 21]))).toEqual([]);
+    expect(combine(s)).toBe('noBigSlot');
+    expect(combinePlan(s, BIG_ID)!.resultSlot).toBeNull();
+    expect(JSON.stringify(s.slots)).toBe(before);
+    expect(s.coins).toBe(500);
+  });
+  test('a charmed copy is used last', () => {
+    const s = board(51, [8, 9, 14]);
+    const spare = placeUnitForTest(s, 'bihyeongrang', 0);
+    spare.item = 'x';
+    const plain = placeUnitForTest(s, 'bihyeongrang', 1);
+    expect(combine(s)).toBeNull();
+    expect(s.slots[0]!.item).toBe('x');
+    expect(s.slots[8]!.defId).toBe('bihyeongrang');
+    expect(s.slots[1]).toBeNull();
+    expect(plain.defId).toBe('bihyeongrang');
   });
 });

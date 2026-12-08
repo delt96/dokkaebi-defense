@@ -57,6 +57,7 @@ export function isDifficulty(value: unknown): value is Difficulty {
 }
 
 export interface BalanceDef {
+  grade7FromRound?: number;
   defaultDifficulty?: Difficulty;
   /** `rounds` ends the game early (on a boss round); `hpScale` multiplies lane enemy, boss and 역신 hp (difficulty.ts). */
   difficulties?: Record<Difficulty, { tokensPerRound: number; rounds?: number; hpScale?: number }>;
@@ -280,7 +281,7 @@ export type RejectReason = 'ended' | 'noToken' | 'noSlot' | 'noUnit' | 'closedSl
   | 'marketClosed' | 'marketLocked' | 'gambleRound' | 'gambleLimit' | 'huntClosed' | 'huntOut' | 'noTarget' | 'tameCondition'
   | 'cooldown' | 'noJige' | 'notEvolved'
   | 'notStorable' | 'nothingToStore' | 'notStored' | 'slotTaken'
-  | 'itemLimit' | 'noItem' | 'itemTooEarly' | 'notTamed' | 'blocked';
+  | 'itemLimit' | 'noItem' | 'itemTooEarly' | 'notTamed' | 'blocked' | 'locked' | 'noBigSlot';
 export type HitEffect = 'crit' | 'execute' | 'explosion';
 
 export type GameEvent =

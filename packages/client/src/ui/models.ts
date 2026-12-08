@@ -342,6 +342,8 @@ export function rightModel(state: GameState): { canSummon: boolean; canConvert: 
 
 const REJECT_TEXT: Record<string, string> = {
   noSlot: '빈 칸이 없습니다',
+  noBigSlot: '빈 2×2 자리가 없어 7등급을 만들 수 없어요',
+  locked: '🔒 51라운드부터',
   noToken: '도깨비불이 없습니다',
   noCoins: '엽전이 모자랍니다',
   noBuckwheat: '메밀묵이 모자랍니다',
