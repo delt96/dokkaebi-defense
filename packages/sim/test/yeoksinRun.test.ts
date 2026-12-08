@@ -10,10 +10,8 @@ const fakeResult = (players: number): YeoksinRunResult => ({
   stages: [1, 2, 3, 4, 5].map(s => stageRow(s, s < 3)), eliminatedRounds: [30],
 });
 
-test('one 2-player hell run reports every stage and a split tick for each kill once splitAt is set', () => {
-  const d3 = structuredClone(loadGameData('stage3'));
-  d3.coop!.splitAt = 0.3;
-  const r = yeoksinRun(d3, 1, 2, 'hell');
+test('one 2-player hell run on the shipped data reports every stage and a split tick for each kill', () => {
+  const r = yeoksinRun(loadGameData('stage3'), 1, 2, 'hell');
   expect(r.players).toBe(2);
   expect(r.stages.map(s => s.stage)).toEqual([1, 2, 3, 4, 5]);
   const killed = r.stages.filter(s => s.killTick !== null);
@@ -22,7 +20,9 @@ test('one 2-player hell run reports every stage and a split tick for each kill o
 }, 120_000);
 
 test('without splitAt no stage has a split tick', () => {
-  const r = yeoksinRun(loadGameData('stage3'), 1, 1, 'hell');
+  const d3 = structuredClone(loadGameData('stage3'));
+  delete d3.coop!.splitAt;
+  const r = yeoksinRun(d3, 1, 1, 'hell');
   expect(r.stages.every(s => s.splitTick === null)).toBe(true);
 }, 120_000);
 

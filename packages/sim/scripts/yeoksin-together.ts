@@ -12,7 +12,10 @@ const seeds = Number(arg('seeds', '30'));
 const difficulty = arg('difficulty', 'hell') as Difficulty;
 const players = arg('players', '1,2,3,4,5,6').split(',').map(Number);
 const config = arg('config', 'target-full');
-const data = loadGameData('stage3');
+const data = structuredClone(loadGameData('stage3'));
+// try other 역신 numbers without editing the data: --hp-per-extra 0.15 --split-at 0.5
+if (arg('hp-per-extra', '')) data.coop!.hpPerExtraPlayer = Number(arg('hp-per-extra', ''));
+if (arg('split-at', '')) data.coop!.splitAt = Number(arg('split-at', ''));
 const started = Date.now();
 const results: YeoksinRunResult[] = [];
 for (const n of players) {
