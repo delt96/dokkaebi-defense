@@ -1,0 +1,114 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>7등급 2×2 유닛 목업</title><style>body{background:#140f17;color:#e8dfe9;font-family:sans-serif;padding:24px}</style></head><body>
+<h2>7등급(2×2) 유닛: 이 배치로 진행하려 합니다</h2>
+<p class="subtitle">와이어프레임입니다(판 부분만 크게 그림). <b style="color:#e8a33d">주황 점선 = 새로 생기거나 바뀌는 요소</b>, 회색 = 지금 있는 화면.</p>
+
+<style>
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .board { position: relative; width: 600px; height: 440px; background: #1a2318; border-radius: 6px; flex: none; }
+  .board * { box-sizing: border-box; }
+  .path { position: absolute; left: 30px; top: 30px; width: 540px; height: 380px; border: 34px solid #2c3a28; border-radius: 4px; }
+  .path.lit { border-color: #6b6326; }
+  .path.half { border-image: linear-gradient(90deg, #6b6326 0 62%, #2c3a28 62% 100%) 1; }
+  .grid { position: absolute; left: 64px; top: 64px; width: 472px; height: 312px; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(4, 1fr); gap: 4px; }
+  .grid > div { background: #24301f; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #a99bb0; }
+  .u { background: #3a2d42 !important; color: #e8dfe9 !important; }
+  .big { grid-column: span 2; grid-row: span 2; background: #4a2a1a !important; color: #ffe08a !important; font-size: 18px !important; font-weight: 700; flex-direction: column; gap: 4px; border: 3px solid #ff9d3d; outline: 2px dashed #e8a33d; outline-offset: 4px; }
+  .big small { font-size: 12px; color: #e8c69a; font-weight: 400; }
+  .sel { box-shadow: 0 0 0 3px #f5d742; }
+  .ghost-ok { outline: 3px dashed #7fd37a !important; outline-offset: -3px; background: rgba(127,211,122,.18) !important; }
+  .ghost-no { outline: 3px dashed #ff3b2f !important; outline-offset: -3px; background: rgba(255,59,47,.18) !important; }
+  .dragging { opacity: .45; }
+  .arrow { position: absolute; color: #7fd37a; font-size: 26px; font-weight: 700; z-index: 4; }
+  .toast { position: absolute; left: 50%; transform: translateX(-50%); top: 6px; font-size: 14px; color: #ffe08a; background: rgba(40,26,10,.95); padding: 6px 14px; border-radius: 4px; outline: 2px dashed #e8a33d; outline-offset: 3px; white-space: nowrap; z-index: 6; }
+  .num { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #e8a33d; color: #1d1620; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; z-index: 7; box-shadow: 0 0 0 2px #1d1620; }
+  .num.old { background: #6b6470; color: #fff; }
+  .card { width: 300px; background: #2a2030; border-radius: 8px; padding: 14px 16px; font-size: 14px; line-height: 1.6; position: relative; }
+  .card .name { font-size: 18px; font-weight: 700; color: #ffe08a; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 12px; margin-right: 4px; background: #3a2d42; }
+  .tag.new { outline: 2px dashed #e8a33d; outline-offset: 2px; color: #ffe08a; background: #4a2a1a; }
+  .card .dim { color: #8f7f94; font-size: 13px; }
+  .notes { margin-top: 14px; display: grid; grid-template-columns: 34px 1fr; gap: 8px 6px; max-width: 1000px; font-size: 14px; line-height: 1.55; }
+  .notes .n { width: 26px; height: 26px; border-radius: 50%; background: #e8a33d; color: #1d1620; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .notes .old { background: #6b6470; color: #fff; }
+  h3.cap { margin: 26px 0 8px; }
+</style>
+
+<h3 class="cap">A. 판 가운데에 놓고 선택했을 때</h3>
+<div class="row">
+  <div class="board">
+    <div class="path lit"></div>
+    <div class="grid">
+      <div class="u">5 톱</div><div class="u">6 김서방</div><div class="u">4</div><div class="u">5</div><div class="u">6</div><div class="u">5 북</div>
+      <div class="u">3</div><div class="big sel">7등급<small>(이름 미정)</small></div><div class="u">5</div><div class="u">4</div>
+      <div class="u">6</div><div></div><div class="u">5</div>
+      <div class="u">5</div><div class="u">6</div><div></div><div class="u">4</div><div class="u">5</div><div class="u">6</div>
+    </div>
+    <div class="num" style="left:288px;top:150px">1</div>
+    <div class="num" style="left:2px;top:2px">2</div>
+  </div>
+  <div class="card">
+    <div class="num" style="right:-10px;top:-10px">3</div>
+    <div class="name">7등급 (이름 미정)</div>
+    <div><span class="tag new">7등급 · 2×2칸</span><span class="tag">광역</span></div>
+    <div class="dim">사거리 4.5 · 판 가운데 2×2에서 길 전체에 닿음</div>
+    <div class="dim">조합: 6등급 3개 + 메밀·엽전 (값 미정)</div>
+    <div class="dim">보관함에 넣을 수 없음(3등급 이상과 같음)</div>
+  </div>
+</div>
+
+<h3 class="cap">B. 옮기기: 놓을 수 있는 자리 / 없는 자리</h3>
+<div class="row">
+  <div class="board">
+    <div class="path half"></div>
+    <div class="grid">
+      <div class="u">5 톱</div><div class="u">6 김서방</div><div class="u">4</div><div class="u ghost-ok">5 가</div><div class="u ghost-ok">6 나</div><div class="u">5 북</div>
+      <div class="u">3</div><div class="big sel dragging">7등급<small>끄는 중</small></div><div class="ghost-ok"></div><div class="ghost-ok"></div>
+      <div class="u">6</div><div></div><div class="u">5</div>
+      <div class="u">5</div><div class="u">6</div><div></div><div class="u">4</div><div class="u">5</div><div class="u">6</div>
+    </div>
+    <div class="arrow" style="left:300px;top:96px">⇠</div>
+    <div class="num" style="left:430px;top:40px">4</div>
+    <div class="num" style="left:262px;top:96px">5</div>
+    <div class="num" style="left:2px;top:2px">6</div>
+  </div>
+  <div class="board">
+    <div class="path"></div>
+    <div class="toast">7등급 자리를 침범해요</div>
+    <div class="grid">
+      <div class="u">5 톱</div><div class="u">6 김서방</div><div class="u">4</div><div class="u">5</div><div class="u">6</div><div class="u">5 북</div>
+      <div class="u">3</div><div class="big ghost-no">7등급<small>다른 7등급</small></div><div class="u ghost-no">5</div><div class="u">4</div>
+      <div class="u ghost-no">6</div><div></div><div class="u">5</div>
+      <div class="u">5</div><div class="u">6</div><div></div><div class="u">4</div><div class="u">5</div><div class="u">6</div>
+    </div>
+    <div class="num" style="left:2px;top:2px">7</div>
+  </div>
+</div>
+
+<h3 class="cap">C. 조합했는데 빈 2×2 자리가 없을 때</h3>
+<div class="row">
+  <div class="board">
+    <div class="path"></div>
+    <div class="toast">빈 2×2 자리가 없어 7등급을 만들 수 없어요</div>
+    <div class="grid">
+      <div class="u">5</div><div class="u">6 재료</div><div class="u">4</div><div class="u">5</div><div class="u">6</div><div class="u">5</div>
+      <div class="u">3</div><div class="u">5</div><div class="u">6 재료</div><div class="u">5</div><div class="u">4</div><div class="u">6</div>
+      <div class="u">6</div><div class="u">4</div><div class="u">5</div><div class="u">5</div><div class="u">6 재료</div><div class="u">5</div>
+      <div class="u">5</div><div class="u">6</div><div class="u">5</div><div class="u">4</div><div class="u">5</div><div class="u">6</div>
+    </div>
+    <div class="num" style="left:2px;top:2px">8</div>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="n">1</div><div><b>2×2 유닛 하나로 그림.</b> 4칸을 덮는 큰 그림 하나에 7등급 테두리를 둘러요. 4칸 중 어디를 눌러도 이 유닛이 선택돼요.</div>
+  <div class="n old">2</div><div><b>닿는 길 노란 표시(지금 있음).</b> 사거리는 4칸의 가운데에서 재요. 판 가운데(2~3열·1~2행 기준 가운데 블록)에 두면 길 전체가 노래져요.</div>
+  <div class="n">3</div><div><b>상세 카드·도감에 "7등급 · 2×2칸" 태그.</b> 사거리 문구 아래에 "판 가운데 2×2에서 길 전체에 닿음"을 덧붙여요. 보관함 불가는 3등급 이상 규칙 그대로예요.</div>
+  <div class="n">4</div><div><b>끌면 4칸 미리보기.</b> 포인터에서 가장 가까운 2×2 블록에 초록 점선 4칸이 붙어요. 노란 길 표시도 그 자리 기준으로 바로 바뀌어서, 놓기 전에 어디까지 닿는지 보여요(오른쪽 일부가 빠진 모습).</div>
+  <div class="n">5</div><div><b>작은 유닛은 비워지는 칸으로 자리 바꿈.</b> 놓을 자리에 있던 작은 유닛(가·나)은 7등급이 비우는 칸으로 옮겨요. 지금의 "놓으면 서로 자리 바꿈" 규칙을 4칸으로 넓힌 것이라, 옮길 칸 수가 늘 딱 맞아요.</div>
+  <div class="n">6</div><div><b>작은 유닛을 7등급 위에 놓으면 막음.</b> 1칸짜리가 2×2와 자리를 바꿀 수는 없으니, 7등급 칸은 빨간 칸(지금 있는 "못 가는 칸" 표시)으로 보여요.</div>
+  <div class="n">7</div><div><b>못 놓는 자리.</b> 다른 7등급과 겹치거나 닫힌 칸이 끼면 4칸이 빨간 점선이고, 놓으면 원래 자리로 돌아가며 안내 줄이 떠요.</div>
+  <div class="n">8</div><div><b>조합 결과를 놓을 자리가 없으면 조합을 거절.</b> 재료 3개를 뺀 뒤에도 빈 2×2가 없으면 조합하지 않고 안내해요(재료·비용 그대로). 자리가 있으면 재료가 있던 칸을 포함하는 블록을 먼저, 그다음 판 가운데에 가까운 블록을 골라요. 도우미(Q) 목록에도 "자리 없음"으로 보여요.</div>
+</div>
+
+<p style="margin-top:20px;color:#8f7f94;font-size:13px">새 단축키는 없습니다. 판매·이동·선택은 지금 쓰는 키와 동작을 그대로 씁니다.</p>
+</body></html>
