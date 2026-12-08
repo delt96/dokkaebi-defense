@@ -42,6 +42,8 @@ describe('audio cues', () => {
     expect(sharedSounds({ yeoksin: 1, kills: 0 }, { yeoksin: null, kills: 1 })).toEqual(['bossDown']);
     // a visit that times out leaves without a kill
     expect(sharedSounds({ yeoksin: 1, kills: 0 }, { yeoksin: null, kills: 0 })).toEqual([]);
+    expect(sharedSounds({ yeoksin: 1, kills: 0, split: false }, { yeoksin: 1, kills: 0, split: true })).toEqual(['gong']);
+    expect(sharedSounds({ yeoksin: 1, kills: 0, split: true }, { yeoksin: 1, kills: 0, split: true })).toEqual([]);
     expect(sharedSounds({ yeoksin: null, kills: 1 }, { yeoksin: 2, kills: 1 })).toEqual(['gong']);
   });
 

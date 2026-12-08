@@ -4,7 +4,8 @@ import type { ClientView, EliminationCause, GameData, RowView } from '@dorandi/l
 import type { NetEvent } from '../net/NetClient';
 
 /**
- * `chip`: 'current' on the row the 역신 is in now, 'next' on the row it goes to after (never both).
+ * `chip`: 'current' on the row the 역신 is in now (every living row once it has split), 'next' on the row it goes to after
+ * (never both).
  * `offline` marks a disconnected lane even when the status text says 위험 or 초과.
  */
 export interface RowModel {
@@ -15,6 +16,8 @@ export interface RowModel {
 export interface TopModel { line1: string; line2: string; gateUrgent: boolean; mine: string | null; mineLevel: LimitLevel | null; mineTail: string | null }
 export interface GateCountdown { seconds: number; hp: number; maxHp: number; where: string; say: string | null }
 export interface Arrival { text: string; seconds: number; urgent: boolean }
+/** The 역신's hp bar: `left` is the share of max hp still standing, each part one seat's share of max hp taken off. */
+export interface YeoksinBar { stage: number; left: number; parts: { seat: number; name: string; share: number; me: boolean }[] }
 
 const TICKS_PER_SECOND = 20;
 export const CAUSE_TEXT: Record<EliminationCause, string> = { limit: '잡귀 한도', boss: '고개 보스', forfeit: '포기', disconnect: '단절' };
@@ -70,8 +73,8 @@ export function rowsModel(view: ClientView, data: GameData, returned: ReadonlySe
     const me = seat === view.me.seat;
     const spirit = r.status === 'spirit';
     const level = spirit ? null : limitLevel(data, r.count, view.clock.round).level;
-    const current = y !== null && y.seat === seat;
-    const next = y !== null && y.nextSeat === seat && !current;
+    const current = y !== null && (y.split ? r.status === 'alive' : y.seat === seat);
+    const next = y !== null && !y.split && y.nextSeat === seat && !current;
     out.push({
       seat, empty: false,
       title: `${seat} ${r.name}${me ? ' · 나' : ''}`,
@@ -79,7 +82,7 @@ export function rowsModel(view: ClientView, data: GameData, returned: ReadonlySe
       level,
       status: statusOf(view, data, r, level, returned.has(seat)),
       chip: current ? 'current' : next ? 'next' : null,
-      progress: current ? Math.min(1, Math.max(0, (view.clock.tick - y.enterTick + 1) / stayTicks)) : null,
+      progress: current && !y.split ? Math.min(1, Math.max(0, (view.clock.tick - y.enterTick + 1) / stayTicks)) : null,
       me, spirit, offline: isOffline(r),
     });
   }
@@ -169,6 +172,7 @@ export function arrivalModel(view: ClientView, data: GameData): Arrival | null {
   const y = view.yeoksin;
   const me = view.me.seat;
   if (!y || view.rows.find(r => r.seat === me)?.status !== 'alive') return null;
+  if (y.split) return { text: '역신 분신이 내 고개에 · 다 같이!', seconds: 0, urgent: false };
   const here = y.seat === me;
   if (!here && y.nextSeat !== me) return null;
   const seconds = Math.max(0, secondsOf(y.enterTick + data.coop!.staySeconds * TICKS_PER_SECOND - view.clock.tick));
@@ -204,6 +208,48 @@ export function watchSupport(net: { view: ClientView | null; on(cb: (e: NetEvent
     if (e.kind !== 'view' || e.view.mine === last) return;
     last = e.view.mine;
     noteSupport(last.supportIn, now());
+  });
+}
+
+type YeoksinSnap = Pick<ClientView, 'yeoksin' | 'gate' | 'rows' | 'me'>;
+const KILL_BAR_MS = 4000;
+let killBar: { bar: YeoksinBar; at: number } | null = null;
+
+/** The 역신 on the field as a bar split by seat; null when none is out. */
+export function yeoksinBarModel(view: YeoksinSnap): YeoksinBar | null {
+  const y = view.yeoksin;
+  if (!y || y.maxHp <= 0) return null;
+  const parts = y.damage.flatMap((dmg, i) => {
+    const seat = i + 1;
+    if (dmg <= 0) return [];
+    return [{ seat, name: view.rows.find(r => r.seat === seat)?.name ?? '', share: dmg / y.maxHp, me: seat === view.me.seat }];
+  });
+  return { stage: y.stage, left: Math.max(0, y.hp) / y.maxHp, parts };
+}
+
+/** Posts the split and kill notices between two views; a kill keeps the last bar on screen for a moment. */
+export function noteYeoksin(prev: YeoksinSnap | null, next: YeoksinSnap, now: number): void {
+  if (next.yeoksin?.split && !prev?.yeoksin?.split) active.push({ text: '역신이 갈라졌습니다 · 다 같이 때리세요!', at: now });
+  if (prev && next.gate.kills > prev.gate.kills) {
+    active.push({ text: '역신 격파 · 다 같이 잡았습니다!', at: now });
+    const bar = yeoksinBarModel(prev);
+    killBar = bar ? { bar: { ...bar, left: 0 }, at: now } : null;
+  }
+}
+
+/** The bar of the 역신 that just fell, for a few seconds after the kill. */
+export function recentKillBar(now: number): YeoksinBar | null {
+  return killBar && now - killBar.at <= KILL_BAR_MS ? killBar.bar : null;
+}
+
+/** Notes every arriving view against a copy of the last one (views are updated in place). */
+export function watchYeoksin(net: { view: ClientView | null; on(cb: (e: NetEvent) => void): void }, now: () => number = () => performance.now()): void {
+  const snap = (v: ClientView): YeoksinSnap => ({ yeoksin: structuredClone(v.yeoksin), gate: { ...v.gate }, rows: v.rows, me: v.me });
+  let last = net.view ? snap(net.view) : null;
+  net.on(e => {
+    if (e.kind !== 'view') return;
+    noteYeoksin(last, e.view, now());
+    last = snap(e.view);
   });
 }
 

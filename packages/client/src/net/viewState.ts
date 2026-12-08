@@ -45,7 +45,8 @@ export function viewToGameState(
     summonCounts: {},
     grade1Summons: spirit ? 0 : mine.grade1Summons,
     enemies: view.lane.enemies.map(e => ({
-      id: e.id, defId: e.defId, hp: e.hp, maxHp: e.maxHp,
+      // a split 역신 copy shows the shared hp, which other lanes take off too
+      id: e.id, defId: e.defId, hp: e.shared && view.yeoksin ? view.yeoksin.hp : e.hp, maxHp: e.maxHp,
       // never draw before the enemy's base tick: going back past a spawn or speed change would misplace it
       d: enemyDistanceAt(e, Math.max(renderTick, e.t)),
       boss: e.boss, round: view.clock.round, stunTicks: e.speed === 0 ? 1 : 0,

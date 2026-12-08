@@ -73,12 +73,12 @@ export function eventSounds(
 }
 
 /** Online only: the shared 역신 as the match view shows it (its stage while on the field, and the team's kills). */
-export interface SharedField { yeoksin: number | null; kills: number }
+export interface SharedField { yeoksin: number | null; kills: number; split?: boolean }
 
 export function sharedSounds(prev: SharedField | undefined, next: SharedField): readonly Sound[] {
   if (!prev) return NONE;
   const out: Sound[] = [];
-  if (next.yeoksin !== null && next.yeoksin !== prev.yeoksin) out.push('gong');
+  if (next.yeoksin !== null && (next.yeoksin !== prev.yeoksin || (next.split && !prev.split))) out.push('gong');
   if (next.kills > prev.kills) out.push('bossDown');
   return out;
 }

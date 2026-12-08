@@ -406,6 +406,21 @@ body.online #top .line { height: 11px; line-height: 11px; font-size: 10px; white
 body.online #top .line:first-child { color: var(--accent); font-weight: bold; }
 body.online #top .line.second { color: var(--ink); }
 body.online #top .line.second.urgent { color: #ff9482; }
+body.online #top .line.second { display: flex; align-items: center; gap: 6px; }
+body.online #top .line.second .l2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the 역신 bar: each seat's share of max hp taken off, in its seat colour, then the hp still standing */
+body.online #top .ybar { flex: 0 0 220px; height: 9px; display: flex; background: #1a1420; border: 1px solid var(--panel-edge); }
+body.online #top .ybar i { display: block; height: 100%; }
+body.online #top .ybar .part { position: relative; overflow: hidden; }
+body.online #top .ybar .part::after { content: attr(data-seat); position: absolute; inset: 0; font: bold 7px/9px sans-serif; color: #120c16; text-align: center; }
+body.online #top .ybar .part.me { box-shadow: inset 0 0 0 1px #fff4d8; }
+body.online #top .ybar .rest { background: #5a4458; }
+body.online #top .ybar .s1 { background: #e8816c; }
+body.online #top .ybar .s2 { background: #e8c15a; }
+body.online #top .ybar .s3 { background: #8fd06a; }
+body.online #top .ybar .s4 { background: #5ec4d8; }
+body.online #top .ybar .s5 { background: #9a8cf0; }
+body.online #top .ybar .s6 { background: #e88cc8; }
 body.online #top .mine .tail { font-style: normal; }
 body.online #top .mine.lv-warn { color: #ffb396; }
 body.online #top .mine.lv-danger, body.online #top .mine.lv-over { color: #ff9482; }

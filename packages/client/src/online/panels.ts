@@ -1,6 +1,6 @@
 import type { ClientView, GameData } from '@dorandi/logic';
 import { el, esc, setHtml } from '../ui/dom';
-import { rowsModel, topModel, type Arrival, type GateCountdown } from './models';
+import { recentKillBar, rowsModel, topModel, yeoksinBarModel, type Arrival, type GateCountdown, type YeoksinBar } from './models';
 import { spiritModel } from './spirit';
 import { SETTINGS_BUTTON } from '../ui/settings';
 
@@ -55,10 +55,19 @@ export function renderTop(view: ClientView, data: GameData): void {
   const m = topModel(view, data);
   const tail = m.mineTail ? ` <i class="tail">· ${esc(m.mineTail)}</i>` : '';
   const line1 = m.mine && m.mineLevel !== null ? esc(m.line1).replace(esc(m.mine), `<b class="mine lv-${m.mineLevel}">${esc(m.mine)}${tail}</b>`) : esc(m.line1);
-  setHtml(el('top'), `<div class="line">${line1}</div><div class="line second${m.gateUrgent ? ' urgent' : ''}">${esc(m.line2)}</div>${SETTINGS_BUTTON}<button class="menu-btn" data-action="openMenu">메뉴</button>`);
+  const bar = yeoksinBarModel(view) ?? recentKillBar(performance.now());
+  const line2 = `<span class="l2">${esc(m.line2)}</span>${bar ? ybarHtml(bar) : ''}`;
+  setHtml(el('top'), `<div class="line">${line1}</div><div class="line second${m.gateUrgent ? ' urgent' : ''}">${line2}</div>${SETTINGS_BUTTON}<button class="menu-btn" data-action="openMenu">메뉴</button>`);
 }
 
 const num = (n: number): string => n.toLocaleString('ko-KR');
+const width = (share: number): string => (Math.min(1, Math.max(0, share)) * 100).toFixed(1);
+
+/** The 역신 bar on the top line: what each seat took off (its number drawn in the part), then the hp still standing. */
+export function ybarHtml(b: YeoksinBar): string {
+  const parts = b.parts.map(p => `<i class="part s${p.seat}${p.me ? ' me' : ''}" data-seat="${p.seat}" style="width:${width(p.share)}%" title="${esc(`${p.seat}번 ${p.name}`)}"></i>`);
+  return `<span class="ybar" title="역신 체력 ${Math.round(b.left * 100)}%">${parts.join('')}<i class="rest" style="width:${width(b.left)}%"></i></span>`;
+}
 
 /** Design ⑪: the 200×40 box in the top slot. `pulse` restarts with each second because the number is a new element. */
 export function countdownHtml(c: GateCountdown, pulse: boolean): string {

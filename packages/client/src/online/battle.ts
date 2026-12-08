@@ -8,7 +8,7 @@ import { LANE_CANVAS_ONLINE, screenLayout } from '../layout';
 import type { NetClient } from '../net/NetClient';
 import { NetDriver } from '../net/NetDriver';
 import { mountUi } from '../ui/mount';
-import { watchSupport } from './models';
+import { watchSupport, watchYeoksin } from './models';
 import { mountResult } from './result';
 import { onlineActions } from './spirit';
 import '../ui/style.css';
@@ -19,6 +19,7 @@ export function startBattle(net: NetClient, data: GameData, goRematch: (roomId: 
   const driver = new NetDriver(net, data);
   bindBattleAudio(driver, net);
   watchSupport(net);
+  watchYeoksin(net);
   const scene = new LaneScene(driver, { height: LANE_CANVAS_ONLINE.height });
 
   coverWhileLoading(scene, document.getElementById('lane')!);
