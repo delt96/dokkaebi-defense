@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   applyCommand, parseClientCommand, toWire, step, tameCheck, auraAttackPower, blockCells, blockCenter, coverOwners, createGame, footprint, inRange, slotDistance, freeBlocks, isFreeCell, laneOf, loadGameData,
-  nearestBlock, ownerSlot, unitOrigin, combineLockRound, combinePlan,
+  nearestBlock, ownerSlot, unitOrigin, combineLockRound, combinePlan, storedMaterials,
 } from '../src/index';
 import { forceRound, placeUnitForTest, withoutMarketLock } from '../src/testing';
 import type { Command, Enemy, GameData, GameEvent, GameState } from '../src/types';
@@ -357,9 +357,33 @@ describe('combining a grade 7', () => {
     expect(s.buckwheat).toBe(3);
     expect(events.find(e => e.type === 'combine').slot).toBe(2);
   });
+  test('locked is reported before a cost shortfall', () => {
+    const locked = board(50, [8, 9, 14]);
+    locked.coins = 0;
+    expect(combine(locked)).toBe('locked');
+    const open = board(51, [8, 9, 14]);
+    open.coins = 100;
+    expect(combine(open)).toBeNull();
+    expect(open.coins).toBe(0);
+  });
   test('the preview agrees with the command', () => {
     const s = board(51, [8, 9, 14]);
-    expect(combinePlan(s, BIG_ID)!.resultSlot).toBe(8);
+    placeUnitForTest(s, 'jipsin', 15);
+    const plan = combinePlan(s, BIG_ID)!;
+    expect(plan.resultSlot).toBe(2);
+    expect(plan.board.sort((a, b) => a - b)).toEqual([8, 9, 14]);
+    expect(combinePlan(s, BIG_ID, 8)!.resultSlot).toBe(2);
+    const copy = structuredClone(s);
+    const events: GameEvent[] = [];
+    expect(applyCommand(copy, { type: 'combine', result: BIG_ID }, events)).toBeNull();
+    expect((events.find(e => e.type === 'combine') as { slot: number }).slot).toBe(plan.resultSlot);
+  });
+  test('a covered cell resolves like the command does', () => {
+    const s = board(51, [8, 9, 14]);
+    placeUnitForTest(s, BIG_ID, 0);
+    expect(ownerSlot(s, 1)).toBe(0);
+    expect(combinePlan(s, BIG_ID, 1)).toBeNull();
+    expect(applyCommand(s, { type: 'combine', result: BIG_ID, slot: 1 }, [])).toBe('missingMaterials');
   });
   test('scattered materials with no free block are refused untouched', () => {
     const s = board(51, [0, 4, 21]);
@@ -375,13 +399,50 @@ describe('combining a grade 7', () => {
   });
   test('a charmed copy is used last', () => {
     const s = board(51, [8, 9, 14]);
-    const spare = placeUnitForTest(s, 'bihyeongrang', 0);
-    spare.item = 'x';
-    const plain = placeUnitForTest(s, 'bihyeongrang', 1);
+    placeUnitForTest(s, 'jipsin', 15);
+    const charmed = placeUnitForTest(s, 'bihyeongrang', 0);
+    charmed.item = 'x';
     expect(combine(s)).toBeNull();
+    expect(s.slots[0]).toBe(charmed);
     expect(s.slots[0]!.item).toBe('x');
-    expect(s.slots[8]!.defId).toBe('bihyeongrang');
-    expect(s.slots[1]).toBeNull();
-    expect(plain.defId).toBe('bihyeongrang');
+    expect(s.slots[8]).toBeNull();
+    expect(s.slots[2]!.defId).toBe(BIG_ID);
+  });
+  test('only a charmed copy: it is used and its item goes with it', () => {
+    const s = board(51, [8, 9, 14]);
+    s.slots[8]!.item = 'x';
+    expect(combinePlan(s, BIG_ID)!.resultSlot).toBe(8);
+    expect(combine(s)).toBeNull();
+    expect(s.slots[8]!.defId).toBe(BIG_ID);
+    expect(s.slots[8]!.item).toBeUndefined();
+  });
+  test('a bare stored copy is used before a charmed board copy', () => {
+    const s = board(51, [0, 9, 14]);
+    placeUnitForTest(s, 'jipsin', 15);
+    s.slots[0]!.item = 'x';
+    const stored = placeUnitForTest(s, 'bihyeongrang', 20);
+    s.slots[20] = null;
+    s.storage = [stored];
+    expect(storedMaterials(s, BIG_ID)).toBe(1);
+    expect(combine(s)).toBeNull();
+    expect(s.storage).toEqual([]);
+    expect(s.slots[0]!.item).toBe('x');
+    expect(s.slots[0]!.defId).toBe('bihyeongrang');
+    expect(s.slots[9]).toBeNull();
+    expect(s.slots[14]).toBeNull();
+    expect(s.slots[2]!.defId).toBe(BIG_ID);
+  });
+  test('a charmed stored copy is used when nothing bare is left', () => {
+    const s = board(51, []);
+    placeUnitForTest(s, 'gimseobang', 9);
+    placeUnitForTest(s, 'jejuyeonggam', 14);
+    const stored = placeUnitForTest(s, 'bihyeongrang', 20);
+    stored.item = 'x';
+    s.slots[20] = null;
+    s.storage = [stored];
+    expect(combine(s)).toBeNull();
+    expect(s.storage).toEqual([]);
+    expect(s.slots[8]!.defId).toBe(BIG_ID);
+    expect(s.slots.filter(Boolean)).toHaveLength(1);
   });
 });

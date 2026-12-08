@@ -95,7 +95,7 @@ export function slotDistance(state: GameState, a: number, b: number): number {
 
 export function pickBigBlock(state: GameState, used: ReadonlySet<number>): number | null {
   const lane = laneOf(state);
-  const mid = { x: lane.cols / 2, y: lane.rows / 2 };
+  const mid = { x: lane.frame.cols / 2, y: lane.frame.rows / 2 };
   let best: number | null = null;
   let bestKey: [number, number] = [0, 0];
   for (const a of freeBlocks(state, used)) {
