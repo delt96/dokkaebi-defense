@@ -592,9 +592,12 @@ describe('a grade 7 on the board (anchor 8: cells 8, 9, 14, 15)', () => {
     expect(creamFrames(scene, overlay).size).toBe(0);
     scene['placeUnits']();
     expect(viewOf(state.slots[8]!.id).alpha).toBe(1);
+    const refused: string[] = [];
+    scene.onRefuse = text => refused.push(text);
     small.emit('dragend');
     expect(queue.mock.calls.filter(c => c[0].type === 'move')).toEqual([]);
     expect(small.targetSlot).toBeUndefined();
+    expect(refused).toEqual(['7등급 자리를 침범해요']);
   });
 
   test('moving: it marks the cells of the blocks it can go to; a small unit skips its cells', () => {

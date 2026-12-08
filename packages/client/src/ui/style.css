@@ -537,6 +537,9 @@ button.combine-blocked[disabled] { opacity: 0.85; border-style: dashed; color: v
 .rs-cell .rs-down { color: #ffad97; }
 .rs-skills { margin: 0; padding-left: 12px; line-height: 1.45; word-break: keep-all; }
 .rs-skills li { margin: 0; }
+.dex .dex-bigtag { color: var(--ink-dim); font-size: 10px; }
+.dex .dex-lock { color: var(--ink-dim); white-space: nowrap; }
+.unit-details .ud-reach { margin: 2px 0 0; color: var(--ink-dim); font-size: 11px; }
 .dex .dex-skill { margin-top: 1px; color: var(--ink-dim); line-height: 1.45; word-break: keep-all; }
 body.online #bottom [data-action="unitDetails"]:not(.unit-info) { margin-left: auto; }
 body.online #bottom [data-action="sell"] { margin-left: 0; }

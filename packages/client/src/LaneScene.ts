@@ -3,7 +3,7 @@ import {
   STORAGE_MAX_GRADE, blockCells, blockCenter, countNormalEnemies, footprint, isBigDef, isFreeCell, laneOf, loopPos, nearestBlock, ownerSlot,
   unitDefFast, unitOrigin, unitRange, type GameEvent, type GameState, type Lane, type Vec2,
 } from '@dorandi/logic';
-import { NO_MARKS, itemShort, limitLevel, moveRefusal, selectedSlot, type BoardMarks, type LimitLevel } from './ui/models';
+import { NO_MARKS, itemShort, limitLevel, moveRefusal, rejectText, selectedSlot, type BoardMarks, type LimitLevel } from './ui/models';
 import type { Driver } from './driver';
 import type { BirthBanner } from './ui/birth';
 import { CELL, CENTER_H, CENTER_W, CENTER_X, CENTER_Y, GRADE_COLOR, NOTICE_SPAN, canvasInStorage, gradeShape, canvasToCell, canvasToLane, cellCorner, cellPx, laneToCanvas } from './layout';
@@ -150,6 +150,8 @@ export class LaneScene extends Phaser.Scene {
   onStorageHover?: (hover: 'ok' | 'no' | null) => void;
   /** Told when a board unit drag starts and ends (the page lets the pointer through its storage column meanwhile). */
   onBoardDrag?: (on: boolean) => void;
+  /** Set by the page: a drop the board stops without sending a command says its refusal here. */
+  onRefuse?: (text: string) => void;
   /** Set by the page while a left pillar window covers the storage column: board units cannot be dropped into it. */
   storageCovered = false;
   private storageHover: 'ok' | 'no' | null = null;
@@ -695,6 +697,10 @@ export class LaneScene extends Phaser.Scene {
       } else if (from !== null && view.span === 1 && cell !== null && cell !== from && live && moveRefusal(this.state, from, cell) === null) {
         this.driver.queue({ type: 'move', from, to: cell });
       } else {
+        if (from !== null && view.span === 1 && cell !== null && cell !== from && live && moveRefusal(this.state, from, cell) === 'blocked') {
+          const text = rejectText('blocked');
+          if (text) this.onRefuse?.(text);
+        }
         view.targetSlot = undefined;
       }
       this.dragging = null;
