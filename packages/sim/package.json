@@ -9,6 +9,7 @@
     "econ": "tsx src/econ.ts",
     "golden": "tsx scripts/write-golden.ts",
     "spread": "tsx scripts/recipe-spread.ts",
-    "summon": "tsx scripts/summon-sim.ts"
+    "summon": "tsx scripts/summon-sim.ts",
+    "yeoksin": "tsx scripts/yeoksin-together.ts"
   }
 }
