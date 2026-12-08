@@ -1,12 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { r10Markdown, r10PairRun, r10Summary, type R10Pair } from './r10probe';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildGameData, dataSources, isDifficulty, loadGameData, stripEconomy, type GameData } from '@dorandi/logic';
 import { normalBot } from '../bots';
 import { combineGainAll, parseCombinePlacement, parseUpgradeLevels } from './combineGain';
 import { controlAll } from './control';
 import { bossCsvRows, firepowerCsvRows, firepowerMarkdown, firepowerRun, type BossRow, type FirepowerRow } from './firepower';
 import { grade6Markdown, grade6Run, type Grade6Row } from './grade6';
+import { grade7Markdown, grade7Run, type Grade7Bot, type Grade7Row } from './grade7';
 import { combineGainMarkdown, controlMarkdown, toCsvRows } from './report';
 import { targetBot } from './targetBot';
 import { assertKnownUnits, withNewUnits, type NewUnitOverlay } from './newUnits';
@@ -107,6 +109,7 @@ export function stage3Cli(arg: Arg): void {
     console.log(grade6Markdown(rows) + '\n');
   }
   if (check === 'grade6') econGrade6(arg, data, out, elapsed);
+  if (check === 'grade7') grade7Check(arg, data, difficulty, elapsed);
   if (check === 'firepower') {
     const seeds = Number(arg('seeds', '10'));
     const bots = arg('bot', 'switch,synergy,target').split(',');
@@ -146,6 +149,34 @@ export function stage3Cli(arg: Arg): void {
     console.log(`## R10 paired tame probe (seeds ${seeds}, ${elapsed()}, ${join(out, 'r10probe.csv')})\n`);
     console.log(r10Markdown(r10Summary(rows)) + '\n');
   }
+}
+
+const BALANCE_DIR = fileURLToPath(new URL('../../../../docs/balance/', import.meta.url));
+
+/**
+ * Six-seat matches with the grade 7 policy off and on for the same seeds, per bot: `grade7-<difficulty>.csv` and
+ * `.md` in docs/balance (or `--grade7-out`).
+ */
+function grade7Check(arg: Arg, data: GameData, difficulty: string, elapsed: () => string): void {
+  const seeds = Number(arg('seeds', '60'));
+  const bots = arg('bot', 'target,switch').split(',');
+  for (const b of bots) if (b !== 'target' && b !== 'switch') throw new Error(`--bot ${b}: target or switch`);
+  const dir = arg('grade7-out', BALANCE_DIR);
+  mkdirSync(dir, { recursive: true });
+  const rows: Grade7Row[] = [];
+  for (const bot of bots as Grade7Bot[]) {
+    for (const on of [false, true]) {
+      for (let seed = 1; seed <= seeds; seed++) rows.push(...grade7Run(data, seed, bot, on));
+      console.error(`${bot} grade7 ${on ? 'on' : 'off'}: ${seeds} seeds done (${elapsed()})`);
+    }
+  }
+  const file = join(dir, `grade7-${difficulty}.csv`);
+  const md = grade7Markdown(rows, data);
+  writeFileSync(file, toCsvRows(rows));
+  const head = `## grade 7 off and on, six-seat matches, full-q2, defeat on (${difficulty}, seeds ${seeds}, ${elapsed()})`;
+  writeFileSync(file.replace(/\.csv$/, '.md'), `${head}\n\n${md}\n`);
+  console.log(`${head}, ${file}\n`);
+  console.log(md + '\n');
 }
 
 const onOff = (v: string) => v === 'on';

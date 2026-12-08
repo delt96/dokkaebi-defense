@@ -1,5 +1,5 @@
 import {
-  applyCommand, chooseSlot, countNormalEnemies, createGame, laneOf, step, unitDefFast,
+  applyCommand, chooseSlot, combineLockRound, countNormalEnemies, createGame, isBigDef, laneOf, step, unitDefFast,
   type GameData, type GameState, type RecipeDef,
 } from '@dorandi/logic';
 import { forceRound, placeUnitForTest } from '@dorandi/logic/testing';
@@ -41,6 +41,8 @@ const MELEE_MAX_RANGE = 2.0;
  * suits the result's range (melee on the edge), else the default choice of the combine command.
  */
 function resultSlot(state: GameState, materials: string[], result: string): number | undefined {
+  // a 2x2 result goes to the block the combine itself picks, whichever material cell is named
+  if (isBigDef(unitDefFast(state.data, result))) return undefined;
   const lane = laneOf(state);
   const wantEdge = unitDefFast(state.data, result).range <= MELEE_MAX_RANGE;
   let best: number | undefined;
@@ -58,6 +60,7 @@ function moveToFittingSide(state: GameState, result: string): void {
   const from = state.slots.findIndex(u => u?.defId === result);
   if (from < 0) return;
   const def = unitDefFast(state.data, result);
+  if (isBigDef(def)) return;
   if (laneOf(state).cells[from]!.isEdge === (def.range <= MELEE_MAX_RANGE)) return;
   const to = chooseSlot(state, def);
   if (to !== null) applyCommand(state, { type: 'move', from, to }, []);
@@ -146,9 +149,12 @@ export function combineGainAll(
 ): CombineGainRow[] {
   const scenarios = opts.scenarios ?? (Object.keys(PROBE_SCENARIOS) as ProbeScenario[]);
   const rows: CombineGainRow[] = [];
+  const fresh = createGame(data, 1);
   for (const recipe of data.recipes) {
     // A tame recipe needs an evolved recruit, which the probe board never has.
     if (recipe.kind === 'tame') continue;
+    // The probe combines before round 1, where a round-locked recipe is refused.
+    if (combineLockRound(fresh, recipe.result) !== null) continue;
     if (opts.results && !opts.results.includes(recipe.result)) continue;
     for (const scenario of scenarios) {
       rows.push(combineGainCase(data, recipe, scenario, { seeds: opts.seeds, steps: opts.steps, placement: opts.placement, upgrades: opts.upgrades }));

@@ -1,5 +1,5 @@
 import {
-  cellDistance, laneOf, unitAttack, unitDefFast, upgradeCost,
+  coverOwners, isBigDef, laneOf, slotDistance, unitAttack, unitDefFast, upgradeCost,
   type Command, type DamageType, type Effect, type GameState, type UnitDef, type UpgradeId,
 } from '@dorandi/logic';
 
@@ -122,12 +122,15 @@ export function auraPlacement(state: GameState): Command | null {
     for (let i = 0; i < state.slots.length; i++) {
       const u = state.slots[i];
       if (!u || i === auraSlot || i === at) continue;
-      if (cellDistance(lane, at, i) > radius + 1e-9) continue;
+      if (slotDistance(state, at, i) > radius + 1e-9) continue;
       const def = unitDefFast(state.data, u.defId);
       v += auraReaches(aura, def) * unitAttack(def, state.data.balance);
     }
     return v;
   };
+  const owners = coverOwners(state);
+  // a cell under or anchoring a 2x2 unit cannot take a small unit
+  const takes = (j: number) => owners[j] === -1 || (owners[j] === j && !isBigDef(unitDefFast(state.data, state.slots[j]!.defId)));
   for (let slot = 0; slot < state.slots.length; slot++) {
     const u = state.slots[slot];
     if (!u || !hasAllyAura(unitDefFast(state.data, u.defId))) continue;
@@ -136,7 +139,7 @@ export function auraPlacement(state: GameState): Command | null {
     let best = slot;
     let bestV = now;
     for (let j = 0; j < state.slots.length; j++) {
-      if (j === slot || !state.open[j] || lane.cells[j]!.isEdge !== edge) continue;
+      if (j === slot || !state.open[j] || lane.cells[j]!.isEdge !== edge || !takes(j)) continue;
       const v = covered(slot, j);
       if (v > bestV) { best = j; bestV = v; }
     }

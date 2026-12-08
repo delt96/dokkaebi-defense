@@ -1,5 +1,6 @@
 import {
-  dist, laneOf, unitAttack, unitDefFast, unitRange, type Command, type DamageType, type GameState, type UnitDef,
+  coverOwners, dist, isBigDef, laneOf, unitAttack, unitDefFast, unitOrigin, unitRange,
+  type Command, type DamageType, type GameState, type UnitDef, type Vec2,
 } from '@dorandi/logic';
 import { remainingValue } from './econBot';
 
@@ -44,14 +45,14 @@ export function pickShredSupport(state: GameState, main: DamageType): string | n
 export function shredPlacement(state: GameState, slot: number, main: DamageType): Extract<Command, { type: 'move' }> | null {
   const lane = laneOf(state);
   const points = Array.from({ length: PATH_SAMPLES }, (_, k) => lane.pointAt(((k + 0.5) * lane.perimeter) / PATH_SAMPLES));
-  const reach = (cell: number, range: number) => points.map(p => dist(lane.cells[cell]!, p) <= range + 1e-9);
+  const reach = (at: Vec2, range: number) => points.map(p => dist(at, p) <= range + 1e-9);
   const dealers = state.slots.flatMap((u, i) => {
     if (!u || i === slot) return [];
     const def = unitDefFast(state.data, u.defId);
-    return def.damageType === main ? [{ i, attack: unitAttack(def, state.data.balance), reach: reach(i, unitRange(state, i)) }] : [];
+    return def.damageType === main ? [{ i, attack: unitAttack(def, state.data.balance), reach: reach(unitOrigin(state, i), unitRange(state, i)) }] : [];
   });
   const score = (at: number) => {
-    const mine = reach(at, unitRange(state, slot));
+    const mine = reach(lane.cells[at]!, unitRange(state, slot));
     let v = 0;
     for (const d of dealers) {
       if (d.i === at) continue;
@@ -61,11 +62,13 @@ export function shredPlacement(state: GameState, slot: number, main: DamageType)
     }
     return v;
   };
+  const owners = coverOwners(state);
   const free = (j: number) => {
+    if (owners[j] !== -1 && owners[j] !== j) return false;
     const u = state.slots[j];
     if (!u) return true;
     const def = unitDefFast(state.data, u.defId);
-    return def.damageType !== main && def.grade <= 4;
+    return def.damageType !== main && def.grade <= 4 && !isBigDef(def);
   };
   const edge = lane.cells[slot]!.isEdge;
   const now = score(slot);

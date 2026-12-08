@@ -1,5 +1,5 @@
 import {
-  availableRecipes, boardDps, buyBlock, countNormalEnemies, gambleCheck, huntCheck, huntHp, isEvolved, isTamedKind, jigeCandidates,
+  availableRecipes, boardDps, buyBlock, countNormalEnemies, gambleCheck, huntCheck, huntHp, isBigDef, isEvolved, isTamedKind, jigeCandidates,
   shopItem, tameCheck, unitAttack, unitDefFast,
   type Command, type GambleCommand, type GameState,
 } from '@dorandi/logic';
@@ -16,6 +16,8 @@ export interface EconPolicy {
   shred?: boolean;
   /** Shop item bought and kept on the strongest grade 6 (missing: none). */
   item?: string;
+  /** Chase the grade 7 from round 40 and keep it on the centre block (missing: off). */
+  grade7?: boolean;
 }
 export type TargetBot = Bot & { currentTarget(): string | null };
 
@@ -41,7 +43,10 @@ export function buckwheatNeed(state: GameState, target: string | null): number {
   let fives = 0;
   for (const [id, n] of missing) if (unitDefFast(state.data, id).grade === 5) fives += n;
   const held = state.slots.some(u => u?.defId === target);
-  return Math.min(2, fives) + (held ? 0 : 1);
+  const final = isBigDef(unitDefFast(state.data, target))
+    ? state.data.recipes.find(r => r.result === target)?.cost?.buckwheat ?? 1
+    : 1;
+  return Math.min(2, fives) + (held ? 0 : final);
 }
 
 /**
