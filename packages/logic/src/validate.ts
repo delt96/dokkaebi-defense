@@ -36,6 +36,8 @@ function validShop(shop: unknown, rounds: number): boolean {
 
 export function validateData(data: GameData): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
+  const splitAt = data.coop?.splitAt;
+  if (splitAt !== undefined && !(splitAt > 0 && splitAt < 1)) errors.push('invalid coop.splitAt');
   if (data.economy !== undefined || data.balance.difficulties !== undefined) {
     if (data.balance.defaultDifficulty !== 'normal') errors.push('invalid defaultDifficulty');
     for (const d of DIFFICULTIES) {
