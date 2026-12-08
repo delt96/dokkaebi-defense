@@ -8,6 +8,7 @@ import { countNormalEnemies, currentStats, isEvent, isShared, statsForRound } fr
 import { roundStartTick } from './match/schedule';
 import { econBossKill, econEventDamage, econEventKill } from './econ/hooks';
 import { unitDefFast } from './units';
+import { unitOrigin } from './big';
 import { auraAttackPower, performAttack, runPeriodics, speedBonus, vulnKillExplosions, vulnOf } from './effects';
 import { runIncome } from './income';
 import { evolveMult, itemBonus, unitRange } from './econ/shop';
@@ -87,7 +88,7 @@ export function roundResistRange(data: GameData, round: number): ResistRange | n
 
 export function inRange(state: GameState, slot: number, enemy: Enemy, range: number): boolean {
   const lane = laneOf(state);
-  return dist(lane.cells[slot]!, lane.pointAt(enemy.d)) <= range + 1e-9;
+  return dist(unitOrigin(state, slot), lane.pointAt(enemy.d)) <= range + 1e-9;
 }
 
 export function pickTarget(state: GameState, slot: number): Enemy | null {

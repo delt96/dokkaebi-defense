@@ -4,7 +4,8 @@ import { nextFloat } from './rng';
 import { unitAttack } from './data';
 import { dist, loopPos } from './lane';
 import { registerPhase } from './registry';
-import { cellDistance, laneOf, zoneOf, type Zone } from './lane';
+import { laneOf, zoneOf, type Zone } from './lane';
+import { slotDistance } from './big';
 import { enemySpeed, toTicks } from './flow';
 import { computeHitDamage, damageBonus, dealDamage, hitDamage, hitTerms, inRange, pickTarget } from './combat';
 import { unitDefFast } from './units';
@@ -19,14 +20,13 @@ function auraKey(defId: string, e: Effect): string {
 }
 
 function auraSum(state: GameState, slot: number, pick: (e: Effect) => number): number {
-  const lane = laneOf(state);
   const radius = state.data.balance.auraRadius;
   const seen = new Set<string>();
   let total = 0;
   for (let i = 0; i < state.slots.length; i++) {
     const u = state.slots[i];
     if (!u || i === slot) continue;
-    if (cellDistance(lane, slot, i) > radius + 1e-9) continue;
+    if (slotDistance(state, slot, i) > radius + 1e-9) continue;
     const def = unitDefFast(state.data, u.defId);
     for (const s of def.skills) {
       if (s.trigger.kind !== 'aura') continue;
@@ -182,11 +182,10 @@ function landStatus(state: GameState, slot: number, source: string, targets: Ene
 
 /** A basic hit landed from `slot`: neighbours with a neighbour-hit trigger count it and fire on the last count. */
 function countNeighborHit(state: GameState, slot: number, target: Enemy, events: GameEvent[]): void {
-  const lane = laneOf(state);
   const radius = state.data.balance.auraRadius;
   for (let i = 0; i < state.slots.length; i++) {
     const u = state.slots[i];
-    if (!u || i === slot || cellDistance(lane, slot, i) > radius + 1e-9) continue;
+    if (!u || i === slot || slotDistance(state, slot, i) > radius + 1e-9) continue;
     for (const skill of unitDefFast(state.data, u.defId).skills) {
       const t = skill.trigger;
       if (t.kind !== 'neighborHits') continue;

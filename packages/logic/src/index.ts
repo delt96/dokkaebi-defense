@@ -33,8 +33,9 @@ export {
 export { STORAGE_MAX_GRADE, canStore, pickStored, storedUnits } from './storage';
 export {
   computeHitDamage, attackIntervalTicks, damageBonus, speedBonus, pickTarget, boardDps, resolveKills,
-  roundResistBonus, resistAt, roundResistRange, vulnOf, type ResistRange,
+  roundResistBonus, resistAt, roundResistRange, vulnOf, inRange, type ResistRange,
 } from './combat';
+export { auraAttackPower } from './effects';
 export { upgradeCost } from './upgrades';
 export { applyBossKnockback, bossStunGate } from './bosscontrol';
 export * from './hash';

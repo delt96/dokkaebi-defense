@@ -1,5 +1,5 @@
 import type { GameState, UnitDef } from './types';
-import { dist, laneOf, type Lane, type Vec2 } from './lane';
+import { cellDistance, dist, laneOf, type Lane, type Vec2 } from './lane';
 import { unitDefFast } from './units';
 
 export function isBigDef(def: Pick<UnitDef, 'grade'>): boolean {
@@ -75,5 +75,15 @@ export function nearestBlock(lane: Lane, p: Vec2): number {
     const d = dist(blockCenter(lane, a), p);
     if (d < bestD - 1e-12) { bestD = d; best = a; }
   }
+  return best;
+}
+
+export function slotDistance(state: GameState, a: number, b: number): number {
+  const lane = laneOf(state);
+  const fa = footprint(state, a);
+  const fb = footprint(state, b);
+  if (fa.length === 1 && fb.length === 1) return cellDistance(lane, a, b);
+  let best = Infinity;
+  for (const x of fa) for (const y of fb) best = Math.min(best, cellDistance(lane, x, y));
   return best;
 }

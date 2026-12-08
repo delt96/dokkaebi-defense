@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
-  blockCells, blockCenter, coverOwners, createGame, footprint, freeBlocks, isFreeCell, laneOf, loadGameData,
+  auraAttackPower, blockCells, blockCenter, coverOwners, createGame, footprint, inRange, slotDistance, freeBlocks, isFreeCell, laneOf, loadGameData,
   nearestBlock, ownerSlot, unitOrigin,
 } from '../src/index';
 import { placeUnitForTest } from '../src/testing';
-import type { GameData } from '../src/types';
+import type { Enemy, GameData } from '../src/types';
 
 export const BIG_ID = 'test_big7';
 
@@ -50,5 +50,43 @@ describe('2x2 footprint helpers', () => {
   });
   test('nearestBlock', () => {
     expect(nearestBlock(lane, { x: 3.1, y: 1.9 })).toBe(8);
+  });
+});
+
+describe('range and auras from the block middle', () => {
+  const enemyAt = (d: number) => ({ d }) as Enemy;
+  const auraData = (): GameData => dataWithBigUnit();
+  const withAura = (slots: number[]) => {
+    const s = createGame(auraData(), 1);
+    placeUnitForTest(s, BIG_ID, 8);
+    for (const i of slots) placeUnitForTest(s, 'bihyeongrang', i);
+    return s;
+  };
+  test('anchor 8 reaches every point at range 4.5', () => {
+    const s = createGame(dataWithBigUnit(), 1);
+    placeUnitForTest(s, BIG_ID, 8);
+    for (let d = 0; d <= 24; d += 0.5) expect(inRange(s, 8, enemyAt(d), 4.5)).toBe(true);
+  });
+  test('anchor 0 misses the far corner', () => {
+    const s = createGame(dataWithBigUnit(), 1);
+    placeUnitForTest(s, BIG_ID, 0);
+    let far: number | null = null;
+    for (let d = 0; d <= 24; d += 0.5) {
+      const p = lane.pointAt(d);
+      if (Math.abs(p.x - 6.5) < 1e-9 && Math.abs(p.y - 4.5) < 1e-9) far = d;
+    }
+    expect(far).not.toBeNull();
+    expect(inRange(s, 0, enemyAt(far!), 4.5)).toBe(false);
+  });
+  test('slotDistance is the minimum over footprint cells', () => {
+    const s = withAura([22]);
+    expect(slotDistance(s, 8, 22)).toBeCloseTo(Math.SQRT2, 9);
+    expect(slotDistance(s, 22, 8)).toBeCloseTo(Math.SQRT2, 9);
+  });
+  test('aura reaches a block through its covered cells', () => {
+    const near = auraAttackPower(withAura([22]), 8);
+    expect(near).toBeGreaterThan(0);
+    expect(auraAttackPower(withAura([10, 22]), 8)).toBe(near);
+    expect(auraAttackPower(withAura([5]), 8)).toBe(0);
   });
 });
