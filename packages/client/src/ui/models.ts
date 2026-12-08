@@ -2,7 +2,8 @@ import { difficultySuffix } from './difficulty';
 import {
   attackIntervalTicks, damageBonus, laneOf, speedBonus, unitAttack, combineEatenItems, combinePlan, shopItem, countNormalEnemies, evolveMult, itemOf, needsEvolve, missingMaterials,
   storedMaterials, availableRecipes, unitDefFast, upgradeCost, unitRange, summonOddsForRound, roundResistRange,
-  type DamageType, type Effect, type GameData, type GameState, type RecipeDef, type SkillDef, type StatusArea, type Trigger, type UnitDef, type UpgradeId,
+  blockCells, blockCenter, boardOf, dist, footprint, moveOnBoard, ownerSlot, unitOrigin,
+  type DamageType, type RejectReason, type Effect, type GameData, type GameState, type RecipeDef, type SkillDef, type StatusArea, type Trigger, type UnitDef, type UpgradeId,
 } from '@dorandi/logic';
 import { ROLE_LABEL, unitRoles, type RoleTag } from './dex-roles';
 
@@ -312,11 +313,40 @@ export function moveStep(state: GameState, selected: number | null, moving: bool
   if (input.kind === 'toggle') return { moving: selected !== null && !moving };
   if (input.kind === 'cancel') return selected !== null && moving ? { moving: false } : { moving: false, select: null };
   if (selected === null || !moving) {
-    return input.kind === 'again' && selected !== null ? { moving: true } : { moving: false, select: input.slot };
+    if (input.kind === 'again' && selected !== null) return { moving: true };
+    return { moving: false, select: input.slot === null ? null : ownerSlot(state, input.slot) };
   }
   const to = input.slot;
-  if (to === null || to === selected || !state.open[to]) return { moving: false };
+  const own = footprint(state, selected);
+  if (to === null || own.includes(to)) return { moving: false };
+  if (own.length > 1) {
+    const block = blockTapped(state, selected, to);
+    return block === null ? { moving: false } : { moving: false, move: { from: selected, to: block } };
+  }
+  if (moveRefusal(state, selected, to) !== null) return { moving: false };
   return { moving: false, move: { from: selected, to } };
+}
+
+/** What the move rule would answer, tried on a copy of the board (nothing changes). */
+export function moveRefusal(state: GameState, from: number, to: number): RejectReason | null {
+  return moveOnBoard({ ...boardOf(state), slots: state.slots.slice() }, from, to);
+}
+
+/**
+ * Where a tap on `cell` sends the 2x2 unit at `anchor`: of the blocks holding that cell, one it can go to before one
+ * it cannot (that one is still sent, so the rule's refusal is shown), then the one nearest its block.
+ */
+export function blockTapped(state: GameState, anchor: number, cell: number): number | null {
+  const lane = laneOf(state);
+  const here = unitOrigin(state, anchor);
+  let best: number | null = null;
+  let bestKey: [number, number] = [0, 0];
+  for (let a = 0; a < lane.cols * lane.rows; a++) {
+    if (!blockCells(lane, a)?.includes(cell)) continue;
+    const key: [number, number] = [moveRefusal(state, anchor, a) === null ? 0 : 1, dist(blockCenter(lane, a), here)];
+    if (best === null || key[0] < bestKey[0] || (key[0] === bestKey[0] && key[1] < bestKey[1] - 1e-9)) { best = a; bestKey = key; }
+  }
+  return best;
 }
 
 export interface Notice { text: string; until: number }

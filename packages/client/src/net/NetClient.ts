@@ -1,9 +1,9 @@
 import {
-  applyFull, applyLane, applyMine, applyTick, canonicalJson, fnv1a, loadGameData, MATCH_STAGES, toWire,
+  applyFull, applyLane, applyMine, applyTick, boardOwners, canonicalJson, fnv1a, loadGameData, MATCH_STAGES, toWire,
   type ClientView, type Difficulty, type MatchStage, type Command, type FullMsg, type LaneBatch, type LaneMsg, type LobbyMsg, type MineMsg, type NoticeMsg,
   type RejectReason, type ResultMsg, type TickMsg, type UnitView,
 } from '@dorandi/logic';
-import { dimmedSlots, predictStorage, predictUnits, summonsLeft, type PendingCmd } from './predict';
+import { dimmedSlots, predictStorage, predictUnits, summonsLeft, unitBoard, type BoardRules, type PendingCmd } from './predict';
 import type { RoomLike } from './room';
 import { lastName, loadSession, saveSession } from './session';
 
@@ -134,10 +134,13 @@ export class NetClient {
     return predictStorage(view.mine.storage, this.pending);
   }
 
+  /** Set by the driver from the rule data it plays: the board size and the 2x2 grades, so prediction follows the move rule. */
+  boardRules: BoardRules | null = null;
+
   private ownUnits(): (UnitView | null)[] {
     const view = this.view;
     if (!view) return [];
-    return predictUnits(view.mine.units, view.mine.open, this.pending);
+    return predictUnits(view.mine.units, view.mine.open, this.pending, this.boardRules);
   }
 
   private isSpirit(): boolean {
@@ -148,20 +151,24 @@ export class NetClient {
   /** Fills the unit ids the player saw, from the board as drawn (pending moves applied). */
   private withUnitIds(cmd: OutgoingCommand): OutgoingCommand {
     const units = this.ownUnits();
+    const view = this.view;
+    const owners = view ? boardOwners(unitBoard(units, view.mine.open, this.boardRules)) : [];
     const idAt = (slot: number): number | undefined => units[slot]?.id;
+    // a covered cell names the 2x2 unit on it, as the server reads it (ownerSlot)
+    const ownerIdAt = (slot: number): number | undefined => units[owners[slot] ?? slot]?.id;
     switch (cmd.type) {
       case 'move':
         return {
           ...cmd,
-          unitId: cmd.unitId ?? idAt(cmd.from),
+          unitId: cmd.unitId ?? ownerIdAt(cmd.from),
           toUnitId: cmd.toUnitId !== undefined ? cmd.toUnitId : (idAt(cmd.to) ?? null),
         };
       case 'sell':
       case 'store':
       case 'attachItem':
-        return { ...cmd, unitId: cmd.unitId ?? idAt(cmd.slot) };
+        return { ...cmd, unitId: cmd.unitId ?? ownerIdAt(cmd.slot) };
       case 'combine':
-        return cmd.slot === undefined ? cmd : { ...cmd, unitId: cmd.unitId ?? idAt(cmd.slot) };
+        return cmd.slot === undefined ? cmd : { ...cmd, unitId: cmd.unitId ?? ownerIdAt(cmd.slot) };
       default:
         return cmd;
     }

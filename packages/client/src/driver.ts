@@ -1,5 +1,5 @@
 import type { BirthAlert } from './ui/birth';
-import { econView, step, type Command, type EconMine, type GameEvent, type GameState, type SoloLogEntry, type StepResult } from '@dorandi/logic';
+import { econView, ownerSlot, step, type Command, type EconMine, type GameEvent, type GameState, type SoloLogEntry, type StepResult } from '@dorandi/logic';
 
 export function ticksToRun(elapsedMs: number, carryMs: number, tickMs = 50, maxTicks = 40): { ticks: number; carryMs: number } {
   const total = elapsedMs + carryMs;
@@ -104,7 +104,7 @@ export class GameDriver implements Driver {
   queue(cmd: Command): void {
     if (this.failed || (this.paused && cmd.type !== 'helperOpened')) return;
     const slot = cmd.type === 'move' ? cmd.from : cmd.type === 'sell' || cmd.type === 'combine' || cmd.type === 'store' ? cmd.slot : undefined;
-    this.pending.push({ command: cmd, unitId: slot === undefined ? undefined : this.state.slots[slot]?.id });
+    this.pending.push({ command: cmd, unitId: slot === undefined ? undefined : this.state.slots[ownerSlot(this.state, slot)]?.id });
   }
 
   private takeCommands(): Command[] {

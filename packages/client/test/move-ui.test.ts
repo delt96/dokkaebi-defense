@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { unitDefFast } from '@dorandi/logic';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { placeUnitForTest } from '@dorandi/logic/testing';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { GameDriver } from '../src/driver';
 import { mountUi } from '../src/ui/mount';
 import { renderBottom } from '../src/ui/panels';
@@ -133,4 +134,33 @@ test('online the line takes the place of the card while moving, and shows with t
   expect(bottom()).toBe('옮길 칸을 누르세요 · Esc 취소');
   renderBottom(s, HWARO, false, null, undefined, false, null, true);
   expect(bottom()).toBe('옮길 칸을 누르세요 · Esc 취소');
+});
+
+describe('a grade 7 on the board (anchor 8: cells 8, 9, 14, 15)', () => {
+  let bigId: number;
+  beforeEach(() => {
+    for (const c of [8, 9, 14, 15]) driver.state.slots[c] = null;
+    bigId = placeUnitForTest(driver.state, 'cheonhadaejanggun', 8).id;
+  });
+  test('a tap on any of its cells selects it', () => {
+    for (const c of [8, 9, 14, 15]) {
+      scene.select(null, 'cancel');
+      scene.select(c, 'tap');
+      expect(scene.selectedId).toBe(bigId);
+    }
+  });
+  test('pressed again, then a cell, it goes to the nearest block holding that cell', () => {
+    scene.select(8, 'press');
+    scene.select(8, 'again');
+    expect(scene.moving).toBe(true);
+    scene.select(21, 'tap');
+    expect(moves()).toEqual([{ type: 'move', from: 8, to: 14 }]);
+  });
+  test('a small unit sent onto one of its cells sends nothing', () => {
+    scene.select(JANGDOK);
+    key('KeyM');
+    scene.select(15, 'tap');
+    expect(moves()).toEqual([]);
+    expect(scene.moving).toBe(false);
+  });
 });

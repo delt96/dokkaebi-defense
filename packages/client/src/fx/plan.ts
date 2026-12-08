@@ -1,4 +1,4 @@
-import { cellDistance, dist, laneOf, loopPos, unitDefFast, unitRange, type Effect, type Enemy, type EnemyDef, type GameEvent, type GameState, type UnitDef } from '@dorandi/logic';
+import { dist, laneOf, loopPos, slotDistance, unitDefFast, unitOrigin, unitRange, type Effect, type Enemy, type EnemyDef, type GameEvent, type GameState, type UnitDef } from '@dorandi/logic';
 
 /**
  * What to show for game events and state, with no Phaser in it: the effect layer draws what this
@@ -8,7 +8,7 @@ import { cellDistance, dist, laneOf, loopPos, unitDefFast, unitRange, type Effec
 export const PRIORITY = { low: 0, mid: 1, high: 2 } as const;
 export type Priority = (typeof PRIORITY)[keyof typeof PRIORITY];
 
-const GRADE_HEX: Record<number, number> = { 1: 0x4f9dff, 2: 0x4fd27a, 3: 0xb07aff, 4: 0xffb347, 5: 0xff694e, 6: 0xffe35a };
+const GRADE_HEX: Record<number, number> = { 1: 0x4f9dff, 2: 0x4fd27a, 3: 0xb07aff, 4: 0xffb347, 5: 0xff694e, 6: 0xffe35a, 7: 0x5ef0e0 };
 export const gradeHex = (grade: number): number => GRADE_HEX[grade] ?? 0xffffff;
 /** Rim colour by damage type (the data has no element, so the damage type stands in for one). */
 const RIM = { physical: 0xfff1d6, magical: 0x9fe8ff } as const;
@@ -20,6 +20,11 @@ export const BIG_GRADE = 4;
 const KNOCK_MIN = 0.2;
 
 export interface ShotStyle { melee: boolean; color: number; rim: number; size: number; trail: boolean; magical: boolean; grade: number }
+
+export function hitScale(style: ShotStyle, reduced: boolean): number {
+  if (reduced || style.grade < 5) return 1;
+  return style.grade >= 7 ? 2 : style.grade === 6 ? 1.5 : 1.25;
+}
 
 export function shotStyle(def: UnitDef): ShotStyle {
   const magical = def.damageType === 'magical';
@@ -245,8 +250,8 @@ export function planFromState(state: GameState, prevD: ReadonlyMap<number, numbe
       const out: number[] = [];
       state.slots.forEach((u, slot) => {
         if (u?.defId !== defId) return;
-        const cell = lane.cells[slot]!;
-        if (!points.length || points.some(p => dist(cell, p) <= unitRange(state, slot) + 1e-9)) out.push(u.id);
+        const origin = unitOrigin(state, slot);
+        if (!points.length || points.some(p => dist(origin, p) <= unitRange(state, slot) + 1e-9)) out.push(u.id);
       });
       return out;
     },
@@ -281,11 +286,10 @@ export function auraBuffedBy(state: GameState, src: number): Set<number> {
   if (!u) return out;
   const auras = auraEffects(unitDefFast(state.data, u.defId)).filter(e => e.kind === 'auraAttackSpeed' || e.kind === 'auraAttackPower');
   if (!auras.length) return out;
-  const lane = laneOf(state);
   const radius = state.data.balance.auraRadius;
   state.slots.forEach((v, slot) => {
     if (!v || slot === src) return;
-    if (cellDistance(lane, src, slot) > radius + 1e-9) return;
+    if (slotDistance(state, src, slot) > radius + 1e-9) return;
     const type = unitDefFast(state.data, v.defId).damageType;
     if (auras.some(e => e.kind === 'auraAttackSpeed' || (e.kind === 'auraAttackPower' && (e.damageType === 'all' || e.damageType === type)))) out.add(slot);
   });
@@ -307,8 +311,8 @@ export function auraMarkedEnemies(state: GameState): Set<number> {
     if (!u) return;
     const def = unitDefFast(state.data, u.defId);
     if (!auraEffects(def).some(e => e.kind === 'auraEnemyVuln')) return;
-    const cell = lane.cells[slot]!;
-    for (const e of state.enemies) if (!out.has(e.id) && dist(cell, lane.pointAt(e.d)) <= unitRange(state, slot) + 1e-9) out.add(e.id);
+    const origin = unitOrigin(state, slot);
+    for (const e of state.enemies) if (!out.has(e.id) && dist(origin, lane.pointAt(e.d)) <= unitRange(state, slot) + 1e-9) out.add(e.id);
   });
   return out;
 }

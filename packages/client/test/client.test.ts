@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { GRADE_COLOR, STORAGE_BOX, cellCorner, cellPx, computeZoom, laneToStage, stageToCell } from '../src/layout';
+import { GRADE_COLOR, STORAGE_BOX, canvasToLane, cellCorner, cellPx, computeZoom, gradeShape, laneToCanvas, laneToStage, stageToCell } from '../src/layout';
 import { createGame, createLane, laneOf, loadGameData } from '@dorandi/logic';
 import { placeUnitForTest, spawnEnemyForTest } from '@dorandi/logic/testing';
 import { GameDriver, ticksToRun } from '../src/driver';
@@ -29,6 +29,27 @@ describe('client helpers', () => {
   test('grade colours cover grades 1 to 6, matching the sprite flames', () => {
     expect(GRADE_COLOR[5]).toBe('#ff4a3a');
     expect(GRADE_COLOR[6]).toBe('#ffe35a');
+  });
+  test('grade 7 is teal (the 2x2 sprite flame, art kit FLAMES[7][1]) with a diamond mark', () => {
+    expect(GRADE_COLOR[7]).toBe('#5ef0e0');
+    expect(gradeShape(7)).toBe('d');
+  });
+  test('canvasToLane undoes laneToCanvas', () => {
+    for (const p of [{ x: 0, y: 0 }, { x: 3, y: 2 }, { x: 2.25, y: 3.75 }]) expect(canvasToLane(laneToCanvas(p))).toEqual(p);
+  });
+  test('a board command on a covered cell keeps to the grade 7 it was given for', () => {
+    const state = createGame(loadGameData('stage3'), 1);
+    state.open.fill(true);
+    const big = placeUnitForTest(state, 'cheonhadaejanggun', 8);
+    const a = placeUnitForTest(state, 'jipsin', 2);
+    const b = placeUnitForTest(state, 'jipsin', 3);
+    const driver = new GameDriver(state);
+    driver.queue({ type: 'move', from: 8, to: 2 });
+    driver.queue({ type: 'sell', slot: 15 });
+    driver.update(state.data.balance.tickMs);
+    driver.update(state.data.balance.tickMs);
+    expect(state.slots.some(u => u?.id === big.id)).toBe(false);
+    expect([state.slots[14]?.id, state.slots[15]?.id]).toEqual([a.id, b.id]);
   });
   test('fixed step with carry and cap', () => {
     expect(ticksToRun(120, 0)).toEqual({ ticks: 2, carryMs: 20 });

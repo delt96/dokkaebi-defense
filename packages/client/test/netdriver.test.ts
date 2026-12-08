@@ -1,6 +1,11 @@
-import { describe, expect, test } from 'vitest';
-import { buildFull, createMatch, enemyDistanceAt, loadGameData, type FullMsg, type GameEvent, type TickMsg } from '@dorandi/logic';
-import { placeUnitForTest, stepMatchUntil } from '@dorandi/logic/testing';
+import { EventEmitter } from 'node:events';
+import { describe, expect, test, vi } from 'vitest';
+import {
+  blockCenter, buildFull, createMatch, enemyDistanceAt, laneOf, loadGameData, stepMatch, type FullMsg, type GameEvent, type TickMsg,
+} from '@dorandi/logic';
+import { placeUnitForTest, stepMatchUntil, withoutMarketLock } from '@dorandi/logic/testing';
+
+vi.mock('phaser', () => ({ default: { Scene: class {}, Loader: { File: class {} } } }));
 
 const store = new Map<string, string>();
 (globalThis as { sessionStorage?: unknown }).sessionStorage = {
@@ -16,6 +21,8 @@ import { NetClient } from '../src/net/NetClient';
 import { NetDriver, renderTickAt } from '../src/net/NetDriver';
 import { viewToGameState } from '../src/net/viewState';
 import type { RoomLike } from '../src/net/room';
+import { LaneScene } from '../src/LaneScene';
+import { laneToCanvas } from '../src/layout';
 
 class FakeRoom implements RoomLike {
   roomId = 'room-1';
@@ -203,5 +210,109 @@ describe('NetDriver', () => {
     room.emit('lane', { n: view.n, seat: 1, batches: [{ tick, events: [{ t: 'combine', unitId: newUnit.id, defId: 'gamasot', slot: 0 }] }] });
     drv.update(16);
     expect(events.find(e => e.type === 'combine')).toMatchObject({ replacedUnitId: oldId, unitId: newUnit.id, slot: 0 });
+  });
+});
+
+describe('a grade 7 online (review focus 5): one 2x2 drawing, in the right place', () => {
+  const BIG = 'cheonhadaejanggun';
+  const d3 = withoutMarketLock(loadGameData('stage3'));
+  const lane = laneOf({ data: d3 });
+  const names = { 1: '하나', 2: 'two' };
+
+  type View = EventEmitter & { x: number; y: number; unitId: number; destroyed?: boolean; targetSlot?: number };
+  function sceneFor(drv: NetDriver) {
+    const scene = new LaneScene(drv);
+    const views: View[] = [];
+    const tweens = { add: vi.fn(), killAll: vi.fn() };
+    const part = () => { const o: Record<string, unknown> = {}; for (const k of ['setStrokeStyle', 'setOrigin', 'setDepth', 'setVisible']) o[k] = () => o; return o; };
+    const container = () => {
+      const view = Object.assign(new EventEmitter(), {
+        x: 0, y: 0, alpha: 1, add: vi.fn(), destroy: () => { (view as View).destroyed = true; },
+        setSize: () => view, setInteractive: () => view, setDepth: () => view,
+        setPosition: (x: number, y: number) => { view.x = x; view.y = y; },
+      }) as unknown as View;
+      views.push(view);
+      return view;
+    };
+    const clearable = { clear: vi.fn() };
+    Object.assign(scene, {
+      textures: { exists: () => true },
+      add: { container, image: vi.fn(), circle: part, text: part },
+      tweens, effects: clearable, overlay: clearable, coverage: clearable,
+    });
+    const live = (id: number) => views.filter(v => v.unitId === id && !v.destroyed);
+    const draw = () => { drv.update(16); scene['syncLane'](); scene['placeUnits'](); };
+    return { scene, tweens, live, draw };
+  }
+  const centre = (anchor: number) => laneToCanvas(blockCenter(lane, anchor));
+  const lastTweenTo = (tweens: { add: ReturnType<typeof vi.fn> }, view: View) =>
+    tweens.add.mock.calls.map(c => c[0]).filter(t => t.targets === view).at(-1);
+
+  function connect(watching: number) {
+    const match = createMatch(d3, 3, [1, 2]);
+    for (const seat of [1, 2]) match.lanes[seat]!.open.fill(true);
+    const own = placeUnitForTest(match.lanes[1]!, BIG, 8);
+    const small = placeUnitForTest(match.lanes[1]!, 'jipsin', 10);
+    const other = placeUnitForTest(match.lanes[2]!, BIG, 2);
+    const full = buildFull(match, 1, { watching, names, key: 'k1', n: 0 });
+    full.mine.lastSeq = 0;
+    const room = new FakeRoom();
+    const net = new NetClient(room, full.dataVersion);
+    room.emit('full', full);
+    const drv = new NetDriver(net, d3);
+    return { match, full, room, net, drv, own, small, other };
+  }
+
+  test('own lane: a move the server refuses after the prediction drew it elsewhere', () => {
+    const { full, room, drv, own, small } = connect(1);
+    const { tweens, live, draw } = sceneFor(drv);
+    draw();
+    expect(live(own.id)).toHaveLength(1);
+    expect(live(own.id)[0]).toMatchObject(centre(8));
+
+    drv.queue({ type: 'move', from: 15, to: 14 });
+    drv.queue({ type: 'move', from: 10, to: 9 });
+    draw();
+    expect(drv.state.slots.filter(u => u?.id === own.id)).toHaveLength(1);
+    expect(drv.state.slots[14]?.id).toBe(own.id);
+    expect(drv.state.slots[9]?.id).toBe(small.id);
+    expect(live(own.id)).toHaveLength(1);
+    expect(lastTweenTo(tweens, live(own.id)[0]!)).toMatchObject(centre(14));
+
+    room.emit('mine', {
+      ...structuredClone(full.mine), tick: full.mine.tick + 1, lastSeq: 2,
+      acks: [{ seq: 1, ok: false, reason: 'blocked' }, { seq: 2, ok: false, reason: 'blocked' }],
+    });
+    draw();
+    expect(drv.state.slots[8]?.id).toBe(own.id);
+    expect(drv.state.slots[10]?.id).toBe(small.id);
+    for (const c of [9, 14, 15]) expect(drv.state.slots[c]).toBeNull();
+    expect(live(own.id)).toHaveLength(1);
+    expect(live(small.id)).toHaveLength(1);
+    expect(lastTweenTo(tweens, live(own.id)[0]!)).toMatchObject(centre(8));
+  });
+
+  test('another lane: the other player moves the grade 7, then makes a second one', () => {
+    const { match, full, room, drv, other } = connect(2);
+    const { tweens, live, draw } = sceneFor(drv);
+    draw();
+    expect(live(other.id)).toHaveLength(1);
+    expect(live(other.id)[0]).toMatchObject(centre(2));
+
+    stepMatch(match, [{ seat: 2, seq: 1, cmd: { type: 'move', from: 3, to: 14 } }]);
+    const tick = full.lane.tick + 1;
+    const board = () => ({ t: 'board', open: [...match.lanes[2]!.open], units: match.lanes[2]!.slots.map(u => (u ? { id: u.id, defId: u.defId } : null)) });
+    room.emit('lane', { n: full.n, seat: 2, batches: [{ tick, events: [board()] }] });
+    draw();
+    expect(drv.state.slots[14]?.id).toBe(other.id);
+    expect(live(other.id)).toHaveLength(1);
+    expect(lastTweenTo(tweens, live(other.id)[0]!)).toMatchObject(centre(14));
+
+    const second = placeUnitForTest(match.lanes[2]!, BIG, 2);
+    room.emit('lane', { n: full.n, seat: 2, batches: [{ tick: tick + 1, events: [board()] }] });
+    draw();
+    expect(live(other.id)).toHaveLength(1);
+    expect(live(second.id)).toHaveLength(1);
+    expect(live(second.id)[0]).toMatchObject(centre(2));
   });
 });

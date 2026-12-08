@@ -1,9 +1,9 @@
-import { createGame, laneOf, loadGameData, shopItem, type GameEvent, type GameState, type UnitDef } from '@dorandi/logic';
+import { blockCenter, createGame, laneOf, loadGameData, shopItem, type GameEvent, type GameState, type UnitDef } from '@dorandi/logic';
 import { placeUnitForTest, spawnEnemyForTest } from '@dorandi/logic/testing';
 import { describe, expect, test } from 'vitest';
 import {
   BLAST_ALPHA, BLAST_MAX, BLAST_MS, BLAST_TINT, FROST_ALPHA, FX_FLAGS, FxBudget, HALO_ALPHA, PRIORITY, PULSE_ALPHA, PULSE_MAX, REDUCE_FX_KEY,
-  auraBuffedBy, auraBuffedSlots, auraMarkedEnemies, enemyStatus, planEvents, planFromState, readReduceFx, shotStyle, slowLook, storedReduceFx, writeReduceFx, type FxCmd, type PlanCtx,
+  auraBuffedBy, auraBuffedSlots, auraMarkedEnemies, enemyStatus, hitScale, planEvents, planFromState, readReduceFx, shotStyle, slowLook, storedReduceFx, writeReduceFx, type FxCmd, type PlanCtx,
 } from '../src/fx/plan';
 
 const data = loadGameData('stage2');
@@ -441,4 +441,49 @@ test('late aura halos, pulses and blasts stay inside the agreed ranges', () => {
   expect([PULSE_MAX, BLAST_MAX]).toEqual([3, 4]);
   const [r, g, b] = [BLAST_TINT >> 16, (BLAST_TINT >> 8) & 0xff, BLAST_TINT & 0xff];
   expect(r > g && g > b).toBe(true);
+});
+
+describe('a grade 7 (2x2 at anchor 8) in the effect plan', () => {
+  const BIG = 'cheonhadaejanggun';
+  function board(patch?: (d: ReturnType<typeof loadGameData>) => void) {
+    const d = structuredClone(loadGameData('stage3'));
+    patch?.(d);
+    const s = createGame(d, 1);
+    s.open.fill(true);
+    const big = placeUnitForTest(s, BIG, 8);
+    return { s, big, lane: laneOf(s) };
+  }
+  /** A path point the block middle reaches at range 4.5 but the anchor cell does not. */
+  function edgePoint(lane: ReturnType<typeof laneOf>): number {
+    const mid = blockCenter(lane, 8);
+    const anchor = lane.cells[8]!;
+    const far = (p: { x: number; y: number }, c: { x: number; y: number }) => Math.hypot(p.x - c.x, p.y - c.y);
+    for (let d = 0; d < lane.perimeter; d += 0.05) {
+      const p = lane.pointAt(d);
+      if (far(p, mid) <= 4.4 && far(p, anchor) > 4.6) return d;
+    }
+    throw new Error('no such point');
+  }
+  test('an ally aura reaches it through a covered cell, as in the logic', () => {
+    const { s } = board();
+    placeUnitForTest(s, 'indu', 10);
+    expect(auraBuffedBy(s, 10).has(8)).toBe(true);
+  });
+  test('its pulses and vuln aura are measured from the block middle', () => {
+    const { s, big, lane } = board(d => {
+      d.units.find(u => u.id === BIG)!.skills.push({ trigger: { kind: 'aura' }, effects: [{ kind: 'auraEnemyVuln', pct: 0.1 }] });
+    });
+    const e = spawnEnemyForTest(s, 'japgwi', edgePoint(lane));
+    expect(auraMarkedEnemies(s).has(e.id)).toBe(true);
+    expect(planFromState(s, new Map()).pulseUnits(BIG, [e.id])).toEqual([big.id]);
+  });
+});
+
+test('a grade 7 hit is drawn twice the size, its shots in its own teal; reduced effects keep 1', () => {
+  const d3 = loadGameData('stage3');
+  const style = (id: string) => shotStyle(d3.units.find(u => u.id === id)!);
+  expect(hitScale(style('cheonhadaejanggun'), false)).toBe(2);
+  expect(hitScale(style('cheonhadaejanggun'), true)).toBe(1);
+  expect(hitScale(style('bihyeongrang'), false)).toBe(1.5);
+  expect(style('cheonhadaejanggun').color).toBe(0x5ef0e0);
 });

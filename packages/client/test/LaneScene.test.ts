@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { cellCorner, cellPx, laneToCanvas, STORAGE_BOX } from '../src/layout';
-import { createGame, loadGameData, type GameData } from '@dorandi/logic';
+import { blockCenter, createGame, loadGameData, type GameData } from '@dorandi/logic';
 import { placeUnitForTest } from '@dorandi/logic/testing';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { GameDriver } from '../src/driver';
 import { jangseungLook, LaneScene, triangleAlpha } from '../src/LaneScene';
 import { FX_DEPTH } from '../src/fx/FxLayer';
@@ -24,7 +24,7 @@ function setupScene(data: GameData = loadGameData()) {
   const container = vi.fn(() => {
     const view = Object.assign(new EventEmitter(), {
       x: 0, y: 0, add: vi.fn(), destroy: vi.fn(),
-      setSize: () => view, setInteractive: () => view, setDepth: () => view,
+      setSize: vi.fn(() => view), setInteractive: () => view, setDepth: () => view,
       setPosition: (x: number, y: number) => { view.x = x; view.y = y; },
     });
     return view;
@@ -464,4 +464,151 @@ test('reduce effects follows the OS setting until the player picks one, and mark
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+describe('a grade 7 on the board (anchor 8: cells 8, 9, 14, 15)', () => {
+  const BIG = 'cheonhadaejanggun';
+  const TEAL = 0x5ef0e0;
+  function bigBoard(extra: [string, number][] = [], more: (state: ReturnType<typeof setupScene>['state']) => void = () => {}) {
+    const setup = setupScene(loadGameData('stage3'));
+    setup.state.open.fill(true);
+    const big = placeUnitForTest(setup.state, BIG, 8);
+    for (const [id, slot] of extra) placeUnitForTest(setup.state, id, slot);
+    more(setup.state);
+    setup.scene['placeUnits']();
+    const views = setup.container.mock.results.map(r => r.value);
+    for (const v of views) Object.assign(v, { visible: true, scaleY: 1, alpha: 1 });
+    const overlay = mockOverlay();
+    const coverage = { ...mockOverlay(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), strokePath: vi.fn() };
+    Object.assign(setup.scene, { overlay, coverage });
+    const viewOf = (id: number) => views.find(v => v.unitId === id)!;
+    return { ...setup, overlay, coverage, views, big, bigView: viewOf(big.id), viewOf };
+  }
+  const centre = (scene: LaneScene, anchor: number) => laneToCanvas(blockCenter(scene.lane, anchor));
+  const cellsWith = (scene: LaneScene, calls: unknown[][]) =>
+    new Set(calls.map(([x, y]) => scene.lane.cells.findIndex(c => inside(frameOf(scene, c.index), x as number, y as number))));
+  /** The cells that got a dashed frame in the given colour. */
+  function dashedCells(scene: LaneScene, overlay: Overlay, color: number): Set<number> {
+    const calls = overlay.lineBetween.mock.calls.filter((_, i) => styleBefore(overlay, 'lineStyle', 'lineBetween', i)[1] === color);
+    return cellsWith(scene, calls);
+  }
+  function creamFrames(scene: LaneScene, overlay: Overlay): Set<number> {
+    const calls = overlay.strokeRect.mock.calls.filter((_, i) => {
+      const st = styleBefore(overlay, 'lineStyle', 'strokeRect', i);
+      return st[0] === 2 && st[1] === CREAM;
+    });
+    return cellsWith(scene, calls);
+  }
+
+  test('it is one view, two cells wide, in the middle of its block', () => {
+    const { scene, container, bigView } = bigBoard();
+    expect(container).toHaveBeenCalledOnce();
+    expect(bigView).toMatchObject(centre(scene, 8));
+    expect(bigView.setSize).toHaveBeenCalledWith(64, 64);
+    scene['placeUnits']();
+    expect(container).toHaveBeenCalledOnce();
+  });
+
+  test('its selection frame and grade mark take the block size, and its reach is drawn from the block middle', () => {
+    const { scene, overlay, big, bigView } = bigBoard();
+    const from = vi.spyOn(scene.lane, 'coverageFrom');
+    try {
+      scene.selectedId = big.id;
+      scene['drawSelection']();
+      const c = centre(scene, 8);
+      expect(overlay.strokeRect).toHaveBeenCalledWith(c.x - 31, c.y - 31, 62, 62);
+      expect(styleBefore(overlay, 'fillStyle', 'fillPoints')[0]).toBe(TEAL);
+      const diamond = overlay.fillPoints.mock.calls[0]![0] as { x: number; y: number }[];
+      expect(diamond[0]!.x).toBe(bigView.x - 28);
+      expect(from.mock.calls[0]![0]).toEqual(blockCenter(scene.lane, 8));
+    } finally {
+      from.mockRestore();
+    }
+  });
+
+  test('dragged, it previews the nearest block: cream cells where it can go, red dashes where it cannot', () => {
+    const { scene, overlay, bigView } = bigBoard([], s => { placeUnitForTest(s, BIG, 4); });
+    const from = vi.spyOn(scene.lane, 'coverageFrom');
+    try {
+      scene.selectedId = bigView.unitId;
+      bigView.emit('dragstart', press(1));
+      const toTwo = centre(scene, 14);
+      bigView.emit('drag', press(1), toTwo.x + 3, toTwo.y - 2);
+      scene['drawSelection']();
+      expect(creamFrames(scene, overlay)).toEqual(new Set([14, 15, 20, 21]));
+      expect(dashedCells(scene, overlay, DANGER).size).toBe(0);
+      expect(from.mock.calls.at(-1)![0]).toEqual(blockCenter(scene.lane, 14));
+
+      for (const fn of Object.values(overlay)) fn.mockClear();
+      from.mockClear();
+      const toThree = centre(scene, 3);
+      bigView.emit('drag', press(1), toThree.x, toThree.y);
+      scene['drawSelection']();
+      expect(creamFrames(scene, overlay).size).toBe(0);
+      expect(dashedCells(scene, overlay, DANGER)).toEqual(new Set([3, 4, 9, 10]));
+      expect(from).not.toHaveBeenCalled();
+    } finally {
+      from.mockRestore();
+    }
+  });
+
+  test('dropped, it sends a move to the nearest block; on its own block it sends nothing', () => {
+    const { scene, driver, bigView } = bigBoard();
+    const queue = vi.spyOn(driver, 'queue');
+    const drop = (x: number, y: number) => {
+      bigView.emit('dragstart', press(1));
+      bigView.emit('drag', press(1), x, y);
+      bigView.emit('dragend');
+    };
+    const home = centre(scene, 8);
+    drop(home.x + 6, home.y - 5);
+    expect(queue.mock.calls.filter(c => c[0].type === 'move')).toEqual([]);
+    expect(bigView.targetSlot).toBeUndefined();
+    const there = centre(scene, 14);
+    drop(there.x - 4, there.y + 7);
+    expect(queue).toHaveBeenLastCalledWith({ type: 'move', from: 8, to: 14 });
+  });
+
+  test('dropped where another grade 7 stands, the move goes to the rules and the unit slides home meanwhile', () => {
+    const { scene, driver, bigView } = bigBoard([], s => { placeUnitForTest(s, BIG, 4); });
+    const queue = vi.spyOn(driver, 'queue');
+    const to = centre(scene, 3);
+    bigView.emit('dragstart', press(1));
+    bigView.emit('drag', press(1), to.x, to.y);
+    bigView.emit('dragend');
+    expect(queue).toHaveBeenLastCalledWith({ type: 'move', from: 8, to: 3 });
+    expect(bigView.targetSlot).toBeUndefined();
+  });
+
+  test('a small unit dragged onto it marks its four cells red and is not sent', () => {
+    const { scene, driver, overlay, viewOf, state } = bigBoard([['jipsin', 0]]);
+    const small = viewOf(state.slots[0]!.id);
+    const queue = vi.spyOn(driver, 'queue');
+    small.emit('dragstart', press(1));
+    const over = laneToCanvas(scene.lane.cells[15]!);
+    small.emit('drag', press(1), over.x, over.y);
+    scene['drawSelection']();
+    expect(dashedCells(scene, overlay, DANGER)).toEqual(new Set([8, 9, 14, 15]));
+    expect(creamFrames(scene, overlay).size).toBe(0);
+    scene['placeUnits']();
+    expect(viewOf(state.slots[8]!.id).alpha).toBe(1);
+    small.emit('dragend');
+    expect(queue.mock.calls.filter(c => c[0].type === 'move')).toEqual([]);
+    expect(small.targetSlot).toBeUndefined();
+  });
+
+  test('moving: it marks the cells of the blocks it can go to; a small unit skips its cells', () => {
+    const { scene, overlay, big, state } = bigBoard([['jipsin', 23]], s => { s.open[0] = false; });
+    scene.selectedId = big.id;
+    scene.moving = true;
+    scene['drawSelection']();
+    const expected = new Set(scene.lane.cells.map(c => c.index).filter(i => ![0, 8, 9, 14, 15].includes(i)));
+    expect(dashedCells(scene, overlay, CREAM)).toEqual(expected);
+
+    for (const fn of Object.values(overlay)) fn.mockClear();
+    scene.selectedId = state.slots[23]!.id;
+    scene['drawSelection']();
+    const free = new Set(scene.lane.cells.map(c => c.index).filter(i => ![0, 8, 9, 14, 15, 23].includes(i)));
+    expect(dashedCells(scene, overlay, CREAM)).toEqual(free);
+  });
 });
