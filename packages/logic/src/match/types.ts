@@ -13,7 +13,14 @@ export interface SeatState {
   yeoksinDamage: number[];
   lastSeq: number;
 }
-export interface YeoksinState { stage: number; enemy: Enemy; seat: number | null; enterTick: number }
+/**
+ * `enemy.hp` is the shared pool. Touring: `seat` holds `enemy` and `split` is null. Split: `seat` is null, each living lane
+ * holds a copy (id -stage) and `split.enter` maps its seat to the tick that copy came in.
+ */
+export interface YeoksinState {
+  stage: number; enemy: Enemy; seat: number | null; enterTick: number;
+  split: { tick: number; enter: Record<number, number> } | null;
+}
 export type TeamOutcome = 'clear' | 'wipe' | 'gate';
 export type SeatOutcome = 'finished' | 'eliminated' | 'unfinished' | 'aliveTeamLoss';
 export interface SeatResult {
@@ -47,6 +54,7 @@ export type MatchEvent =
   | { type: 'yeoksinSpawn'; stage: number; maxHp: number }
   | { type: 'yeoksinEnter'; stage: number; seat: number; from: number | null; enterTick: number; hp: number; maxHp: number }
   | { type: 'yeoksinLeave'; stage: number; seat: number }
+  | { type: 'yeoksinSplit'; stage: number; seats: number[] }
   | { type: 'yeoksinKilled'; stage: number; seat: number; topSeat: number | null }
   | { type: 'ended'; result: MatchResult };
 export interface LaneStep { events: GameEvent[]; combatStart: number; newFires: GroundFire[] }

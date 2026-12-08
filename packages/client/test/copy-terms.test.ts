@@ -28,7 +28,7 @@ function viewWith(o: { me: number; watching?: number; round?: number; rows: RowV
     clock: { tick: 5000, phase: 'round', round: o.round ?? 6, roundStartTick: 0, roundEndTick: 5400 },
     rows: o.rows,
     gate: { stage: 1, kills: 0, deadlineTick: 7799 },
-    yeoksin: { stage: 1, hp: 6632, maxHp: 7480, seat: 2, enterTick: 4881, nextSeat: 3 },
+    yeoksin: { stage: 1, hp: 6632, maxHp: 7480, seat: 2, enterTick: 4881, nextSeat: 3, split: false, damage: [0, 0, 0, 0, 0, 0] },
     me: { seat: o.me, key: 'k' },
     mine: {
       tick: 5000, tokens: 0, coins: 0, buckwheat: 0, upgrades: { physical: 0, magical: 0, polish: 0 },

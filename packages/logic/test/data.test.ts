@@ -23,6 +23,13 @@ describe('data', () => {
     expect(enemyHp(enemyDef(data, 'dueoksini'), 10, data.balance)).toBe(1014);
     expect(enemyHp(enemyDef(data, 'jinegaksi'), 10, data.balance)).toBe(5000);
   });
+  test('coop.splitAt must lie strictly between 0 and 1', () => {
+    for (const [at, ok] of [[0, false], [1, false], [0.3, true]] as const) {
+      const d = structuredClone(loadGameData('stage3'));
+      d.coop!.splitAt = at;
+      expect(v(d).errors.includes('invalid coop.splitAt'), String(at)).toBe(!ok);
+    }
+  });
   test('shipped data validates with 4 one-sided warnings', () => {
     const r = v(data);
     expect(r.errors).toEqual([]);

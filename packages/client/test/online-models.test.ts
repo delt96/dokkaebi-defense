@@ -2,7 +2,10 @@
 import { describe, expect, test } from 'vitest';
 import { loadGameData, type ClientView, type GateView, type RowView, type YeoksinView } from '@dorandi/logic';
 import { devCreateOptions, roomCreateOptions } from '../src/net/room';
-import { arrivalModel, fallenSeats, gateCountdown, gateDeadlineRound, noteSupport, returnedSeats, rightNotices, rowsModel, STAGE_NAME, topModel, watchSupport } from '../src/online/models';
+import {
+  arrivalModel, fallenSeats, gateCountdown, gateDeadlineRound, noteSupport, noteYeoksin, recentKillBar, returnedSeats, rightNotices, rowsModel,
+  STAGE_NAME, topModel, watchSupport, yeoksinBarModel,
+} from '../src/online/models';
 import { renderRows, renderTop } from '../src/online/panels';
 import { NetClient } from '../src/net/NetClient';
 import { FakeRoom, fixtureFull } from './fixtures/net';
@@ -42,7 +45,7 @@ describe('online rows', () => {
       row({ seat: 1, count: 47 }), row({ seat: 2, name: '나', count: 48 }), row({ seat: 3, name: '다', count: 61, overLimitTicks: 30, connected: false, reconnectTicksLeft: 1210 }),
       row({ seat: 4, name: '라', connected: false, reconnectTicksLeft: 1210, count: 50 }), row({ seat: 5, name: '마', status: 'spirit', cause: 'forfeit', eliminatedTick: 4950 }),
       row({ seat: 6, name: '', status: 'empty' }),
-    ], yeoksin: { stage: 1, hp: 7950, maxHp: 8800, seat: 2, enterTick: 4881, nextSeat: 1 } };
+    ], yeoksin: { stage: 1, hp: 7950, maxHp: 8800, seat: 2, enterTick: 4881, nextSeat: 1, split: false, damage: [0, 0, 0, 0, 0, 0] } };
     const r = rowsModel(viewWith(o), data);
     expect(r.map(x => x.status)).toEqual(['생존', '주의', '초과 4초', '끊김 · 1:01', '탈락·포기', '']);
     expect(r.map(x => x.level)).toEqual(['ok', 'warn', 'over', 'warn', null, null]);
@@ -54,13 +57,13 @@ describe('online rows', () => {
   });
   test('the lone survivor is the current lane, without the next-lane label', () => {
     const view = viewWith({ me: 1, rows: [row({}), row({ seat: 2, status: 'spirit' })],
-      yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 1, enterTick: 0, nextSeat: 1 } });
+      yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 1, enterTick: 0, nextSeat: 1, split: false, damage: [0, 0, 0, 0, 0, 0] } });
     expect(rowsModel(view, data)[0]).toMatchObject({ status: '생존', chip: 'current' });
   });
   test('my row keeps its warning; the arrival moved over the entrance (design ⑬)', () => {
     document.body.innerHTML = '<div id="left"></div>';
     const v = viewWith({ me: 1, rows: [row({ count: 49 }), row({ seat: 2 })],
-      yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 2, enterTick: 0, nextSeat: 1 } });
+      yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 2, enterTick: 0, nextSeat: 1, split: false, damage: [0, 0, 0, 0, 0, 0] } });
     renderRows(v, data);
     const mine = document.querySelector('.lane-row.me')!;
     expect(mine.textContent).toContain('주의');
@@ -78,7 +81,7 @@ describe('online rows', () => {
 
   test('top lines', () => {
     const o: ViewOpts = { me: 1, tick: 5000, round: 6, roundEndTick: 5400, rows: [row({ seat: 1, count: 12 }), row({ seat: 2 })],
-      gate: { stage: 1, kills: 0, deadlineTick: 7799 }, yeoksin: { stage: 1, hp: 7950, maxHp: 8800, seat: 2, enterTick: 4881, nextSeat: 1 } };
+      gate: { stage: 1, kills: 0, deadlineTick: 7799 }, yeoksin: { stage: 1, hp: 7950, maxHp: 8800, seat: 2, enterTick: 4881, nextSeat: 1, split: false, damage: [0, 0, 0, 0, 0, 0] } };
     expect(topModel(viewWith(o), data)).toEqual({ line1: '6 / 20 라운드 · 남은 20초 · 내 잡귀 12 / 60', line2: '관문 1/2 · 마감까지 3라운드 · 역신(첫째) 체력 7,950 / 8,800', gateUrgent: false, mine: '내 잡귀 12 / 60', mineLevel: 'ok', mineTail: null });
     expect(topModel(viewWith({ ...o, yeoksin: null, round: 3 }), data).line2).toBe('관문 1/2 · 6라운드에 역신 등장');
     expect(topModel(viewWith({ ...o, yeoksin: null, gate: { stage: 3, kills: 2, deadlineTick: null } }), data).line2).toBe('관문 통과');
@@ -113,7 +116,7 @@ describe('online rows', () => {
   });
   test('rendered markup fits six rows and two lines', () => {
     const rows = [1, 2, 3, 4, 5, 6].map(seat => row({ seat, name: seat === 1 ? '가나다라마바사아' : '', status: seat === 1 ? 'alive' : 'empty', count: 12 }));
-    const v = viewWith({ me: 1, tick: 5000, round: 6, roundEndTick: 5400, rows, yeoksin: { stage: 1, hp: 7950, maxHp: 8800, seat: 1, enterTick: 4881, nextSeat: 2 } });
+    const v = viewWith({ me: 1, tick: 5000, round: 6, roundEndTick: 5400, rows, yeoksin: { stage: 1, hp: 7950, maxHp: 8800, seat: 1, enterTick: 4881, nextSeat: 2, split: false, damage: [0, 0, 0, 0, 0, 0] } });
     document.body.innerHTML = '<div id="top"></div><div id="left"></div>';
     const left = document.getElementById('left')!;
     const top = document.getElementById('top')!;
@@ -132,16 +135,16 @@ type GateOpts = { round: number; tick?: number; yeoksin?: YeoksinView | null };
 const gateRows = [row({ seat: 1 }), row({ seat: 2, name: '범수' }), row({ seat: 3, name: '다' })];
 function gateView(o: GateOpts): ClientView {
   return viewWith({ me: 1, round: o.round, tick: o.tick ?? 5000, rows: gateRows, gate: { stage: 1, kills: 0, deadlineTick: deadline },
-    yeoksin: o.yeoksin === undefined ? { stage: 1, hp: 6632, maxHp: 7480, seat: 2, enterTick: 4881, nextSeat: 3 } : o.yeoksin });
+    yeoksin: o.yeoksin === undefined ? { stage: 1, hp: 6632, maxHp: 7480, seat: 2, enterTick: 4881, nextSeat: 3, split: false, damage: [0, 0, 0, 0, 0, 0] } : o.yeoksin });
 }
 const stayTicks = data.coop!.staySeconds * 20;
 const nextIsMe = (left: number): ClientView => viewWith({ me: 1, tick: 5000, rows: gateRows,
-  yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 2, enterTick: 5000 - stayTicks + left, nextSeat: 1 } });
+  yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 2, enterTick: 5000 - stayTicks + left, nextSeat: 1, split: false, damage: [0, 0, 0, 0, 0, 0] } });
 const hereIsMe = (left: number): ClientView => viewWith({ me: 1, tick: 5000, rows: gateRows,
-  yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 1, enterTick: 5000 - stayTicks + left, nextSeat: 2 } });
+  yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 1, enterTick: 5000 - stayTicks + left, nextSeat: 2, split: false, damage: [0, 0, 0, 0, 0, 0] } });
 const withRow = (seat: number, over: Partial<RowView>, y: Partial<YeoksinView> = {}): ClientView => viewWith({ me: 1, tick: 5000,
   rows: [1, 2, 3].map(s => row({ seat: s, ...(s === seat ? over : {}) })),
-  yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 3, enterTick: 4900, nextSeat: 1, ...y } });
+  yeoksin: { stage: 1, hp: 80, maxHp: 100, seat: 3, enterTick: 4900, nextSeat: 1, split: false, damage: [0, 0, 0, 0, 0, 0], ...y } });
 
 describe('online gate signals', () => {
   test('stage names are shared', () => {
@@ -166,7 +169,7 @@ describe('online gate signals', () => {
     expect(gateCountdown(gateView({ round: 9, tick: deadline - 100 }), data)?.say).toBe('관문 마감 5초 전 · 역신 체력 6,632');
     expect(gateCountdown(gateView({ round: 9, tick: deadline - 100, yeoksin: null }), data)).toBeNull();
     expect(gateCountdown(gateView({ round: 9, tick: deadline }), data)).toBeNull();
-    const between = gateView({ round: 9, tick: deadline - 100, yeoksin: { stage: 1, hp: 10, maxHp: 7480, seat: null, enterTick: 0, nextSeat: 2 } });
+    const between = gateView({ round: 9, tick: deadline - 100, yeoksin: { stage: 1, hp: 10, maxHp: 7480, seat: null, enterTick: 0, nextSeat: 2, split: false, damage: [0, 0, 0, 0, 0, 0] } });
     expect(gateCountdown(between, data)?.where).toBe('');
   });
   test('arrival: coming, here, urgent from 5 s', () => {
@@ -260,5 +263,46 @@ describe('dev jump option', () => {
     expect(roomCreateOptions('하나')).toEqual({ name: '하나', stage: 'stage3' });
     expect(roomCreateOptions('하나', { devJumpTick: 4590 })).toEqual({ name: '하나', stage: 'stage3', devJumpTick: 4590 });
     expect(roomCreateOptions('하나', { difficulty: 'hard' })).toEqual({ name: '하나', stage: 'stage3', difficulty: 'hard' });
+  });
+});
+
+describe('split yeoksin on the online screen', () => {
+  const splitY = (over: Partial<YeoksinView> = {}): YeoksinView => ({
+    stage: 1, hp: 30, maxHp: 100, seat: null, enterTick: 0, nextSeat: null, split: true, damage: [40, 30, 0, 0, 0, 0], ...over,
+  });
+  const rows3 = [row({ seat: 1 }), row({ seat: 2, name: '나' }), row({ seat: 3, name: '다', status: 'spirit' })];
+  const splitView = (over: Partial<YeoksinView> = {}) => viewWith({ me: 1, tick: 5000, rows: rows3, yeoksin: splitY(over) });
+  const touring = viewWith({ me: 1, tick: 4990, rows: rows3, yeoksin: splitY({ split: false, seat: 1, nextSeat: 2, hp: 40, damage: [40, 20, 0, 0, 0, 0] }) });
+  const killed = viewWith({ me: 1, tick: 5100, rows: rows3, gate: { stage: 2, kills: 1, deadlineTick: 12000 }, yeoksin: null });
+
+  test('mid-split every alive row carries the current chip and no stay bar', () => {
+    const rows = rowsModel(splitView(), data);
+    expect(rows.filter(r => r.chip === 'current').map(r => r.seat)).toEqual([1, 2]);
+    expect(rows.every(r => r.progress === null)).toBe(true);
+  });
+  test('arrival mid-split reads 역신 분신이 내 고개에 · 다 같이!', () => {
+    expect(arrivalModel(splitView(), data)).toMatchObject({ text: '역신 분신이 내 고개에 · 다 같이!', urgent: false });
+  });
+  test('the bar splits the lost hp by seat, mine marked, empty shares dropped', () => {
+    expect(yeoksinBarModel(splitView())).toEqual({ stage: 1, left: 0.3, parts: [
+      { seat: 1, name: '가', share: 0.4, me: true }, { seat: 2, name: '나', share: 0.3, me: false },
+    ] });
+    expect(yeoksinBarModel(killed)).toBeNull();
+  });
+  test('split and kill each post one notice; the kill keeps the last bar for 4 seconds', () => {
+    noteYeoksin(touring, splitView(), 0);
+    expect(rightNotices(0)).toContain('역신이 갈라졌습니다 · 다 같이 때리세요!');
+    noteYeoksin(splitView(), splitView({ hp: 20 }), 50);
+    expect(rightNotices(50).filter(t => t.startsWith('역신이 갈라졌습니다'))).toHaveLength(1);
+    noteYeoksin(splitView(), killed, 100);
+    expect(rightNotices(100)).toContain('역신 격파 · 다 같이 잡았습니다!');
+    expect(recentKillBar(4000)).toMatchObject({ stage: 1, parts: [{ seat: 1 }, { seat: 2 }] });
+    expect(recentKillBar(4200)).toBeNull();
+  });
+  test('the top line draws the per-seat bar while a 역신 is on the field', () => {
+    document.body.innerHTML = '<div id="top"></div>';
+    renderTop(splitView(), data);
+    expect(document.querySelectorAll('#top .ybar .part').length).toBe(2);
+    expect(document.querySelector('#top .ybar .part.me')).not.toBeNull();
   });
 });

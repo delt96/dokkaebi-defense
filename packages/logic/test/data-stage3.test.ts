@@ -154,7 +154,7 @@ describe('stage 3 balance stands on its own', () => {
         { stage: 4, enemy: 'yeoksin4', startRound: 55, deadlineRound: 59, baseHp: 178500, startIndex: 3 },
         { stage: 5, enemy: 'yeoksin5', startRound: 65, deadlineRound: 69, baseHp: 185000, startIndex: 4 },
       ],
-      hpPerExtraPlayer: 0.1, staySeconds: 12,
+      hpPerExtraPlayer: 0.15, staySeconds: 12, splitAt: 0.5,
       killReward: { coins: 15, buckwheat: 1 }, topDamageBonus: 10,
       support: { perRound: 1, max: 1, coins: 5 },
       disconnectSeconds: 180, bossPauseCapSeconds: 180, danger: 48,

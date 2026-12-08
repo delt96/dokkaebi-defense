@@ -12,7 +12,7 @@ function syncMusic(state: GameState, view?: ClientView): void {
   gameAudio.musicMode(musicMode({ phase, bossRound, yeoksin: !!view?.yeoksin }));
 }
 
-const sharedField = (view: ClientView): SharedField => ({ yeoksin: view.yeoksin?.stage ?? null, kills: view.gate.kills });
+const sharedField = (view: ClientView): SharedField => ({ yeoksin: view.yeoksin?.stage ?? null, kills: view.gate.kills, split: view.yeoksin?.split ?? false });
 
 /**
  * Sounds for one battle page. Lane events give the own lane's sounds (a watched lane only gives

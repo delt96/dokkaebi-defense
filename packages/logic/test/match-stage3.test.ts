@@ -52,11 +52,11 @@ describe('stage 3 match schedule', () => {
     expect(allBossesKilled(m, 2)).toBe(true);
   });
 
-  test('third yeoksin spawns at round 35 with 138975 hp for six starters at ring index 2; missing it fails the gate at the end of 39', () => {
+  test('third yeoksin spawns at round 35 with 162138 hp for six starters at ring index 2; missing it fails the gate at the end of 39', () => {
     const m = createMatch(d3, 1, SIX, { difficulty: 'hard' });
     jumpToTick(m, rst(35));
     const r = stepMatch(m, []);
-    expect(r.events).toContainEqual({ type: 'yeoksinSpawn', stage: 3, maxHp: 138975 });
+    expect(r.events).toContainEqual({ type: 'yeoksinSpawn', stage: 3, maxHp: 162138 });
     expect(r.events.find(e => e.type === 'yeoksinEnter')).toMatchObject({ stage: 3, seat: 3 });
 
     const g = createMatch(d3, 1, SIX);
@@ -66,11 +66,11 @@ describe('stage 3 match schedule', () => {
     expect(g.result?.outcome).toBe('gate');
   });
 
-  test('fifth yeoksin spawns at round 65 with 203500 hp for two starters at ring index 4 % 2 = seat 1', () => {
+  test('fifth yeoksin spawns at round 65 with 212750 hp for two starters at ring index 4 % 2 = seat 1', () => {
     const m = createMatch(d3, 1, [1, 2], { difficulty: 'hard' });
     jumpToTick(m, rst(65));
     const r = stepMatch(m, []);
-    expect(r.events).toContainEqual({ type: 'yeoksinSpawn', stage: 5, maxHp: 203500 });
+    expect(r.events).toContainEqual({ type: 'yeoksinSpawn', stage: 5, maxHp: 212750 });
     expect(r.events.find(e => e.type === 'yeoksinEnter')).toMatchObject({ stage: 5, seat: 1 });
     expect(m.yeoksin?.stage).toBe(5);
   });
@@ -97,14 +97,14 @@ describe('stage 3 match schedule', () => {
     expect(m.round).toBe(40);
   });
 
-  test('noGate takes a yeoksin still alive at its deadline off the board without a kill or reward', () => {
+  test('noGate takes a yeoksin still alive at its deadline (split into every lane by then) off the board without a kill or reward', () => {
     const m = createMatch(d3, 1, SIX, { noGate: true });
     jumpToTick(m, rst(35));
     const deadline = gateDeadlineTick(d3, 3);
     const steps = stepMatchUntil(m, deadline, { clearEnemies: true });
     expect(m.yeoksin?.stage).toBe(3);
-    const seat = m.yeoksin!.seat!;
-    expect(m.lanes[seat]!.enemies.some(e => e.id === -3)).toBe(true);
+    expect(m.yeoksin!.split).not.toBeNull();
+    for (const s of SIX) expect(m.lanes[s]!.enemies.some(e => e.id === -3)).toBe(true);
     expect(steps.flatMap(r => r.events).some(e => e.type === 'yeoksinKilled')).toBe(false);
     const coins = SIX.map(s => m.lanes[s]!.coins);
     const buckwheat = SIX.map(s => m.lanes[s]!.buckwheat);
@@ -114,7 +114,7 @@ describe('stage 3 match schedule', () => {
     expect(m.result).toBeNull();
     expect(m.yeoksin).toBeNull();
     expect(m.yeoksinKills).toBe(2);
-    expect(last.events).toContainEqual({ type: 'yeoksinLeave', stage: 3, seat });
+    for (const seat of SIX) expect(last.events).toContainEqual({ type: 'yeoksinLeave', stage: 3, seat });
     for (const s of SIX) expect(m.lanes[s]!.enemies.some(e => e.id === -3)).toBe(false);
     const roundEnd = d3.balance.coins.roundEnd;
     expect(SIX.map(s => m.lanes[s]!.coins)).toEqual(coins.map(c => c + roundEnd));

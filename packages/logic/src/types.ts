@@ -94,6 +94,11 @@ export interface UpgradeDef { id: UpgradeId; label: string; max: number; costPer
 export interface YeoksinStageDef { stage: number; enemy: string; startRound: number; deadlineRound: number; baseHp: number; startIndex: number }
 export interface CoopDef {
   yeoksin: YeoksinStageDef[]; hpPerExtraPlayer: number; staySeconds: number;
+  /**
+   * Share of max hp at or below which a touring 역신 splits into every living lane, sharing one hp pool (it also splits
+   * when its deadline round starts). Missing: it tours to the end (stage 2).
+   */
+  splitAt?: number;
   killReward: { coins: number; buckwheat: number }; topDamageBonus: number;
   support: { perRound: number; max: number; coins: number };
   disconnectSeconds: number; bossPauseCapSeconds: number; danger: number;

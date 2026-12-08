@@ -45,7 +45,7 @@ export { createMatchEcon, matchEconRoundStart, matchEconRoundEnd } from './match
 export { stepMatch } from './match/step';
 export { jumpToTick } from './match/jump';
 export { replayMatch, type InputLogEntry, type RecordedMatch } from './match/replay';
-export { gateDeadlineTick, nextAliveSeat } from './match/yeoksin';
+export { gateDeadlineTick, nextAliveSeat, yeoksinCopies } from './match/yeoksin';
 export * from './match/wire';
 export { parseClientCommand, toWire } from './match/parse';
 export {

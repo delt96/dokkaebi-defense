@@ -80,9 +80,10 @@ function gateOf(match: MatchState): GateView {
 function yeoksinOf(match: MatchState): YeoksinView | null {
   const y = match.yeoksin;
   if (!y) return null;
+  const damage = ROW_SEATS.map(s => match.seats[s]?.yeoksinDamage[y.stage - 1] ?? 0);
   return {
     stage: y.stage, hp: y.enemy.hp, maxHp: y.enemy.maxHp, seat: y.seat, enterTick: y.enterTick,
-    nextSeat: y.seat === null ? null : nextAliveSeat(match, y.seat),
+    nextSeat: y.seat === null ? null : nextAliveSeat(match, y.seat), split: y.split !== null, damage,
   };
 }
 
@@ -269,6 +270,7 @@ export function applyTick(view: ClientView, msg: TickMsg): 'ok' | 'gap' {
   view.rows = copy.rows;
   view.gate = copy.gate;
   view.yeoksin = copy.yeoksin;
+  syncSharedHp(view);
   return 'ok';
 }
 
@@ -328,7 +330,16 @@ export function applyLane(view: ClientView, msg: LaneMsg): 'ok' | 'gap' | 'ignor
     lane.tick = batch.tick;
     lane.fires = lane.fires.filter(f => batch.tick < f.endTick);
   }
+  syncSharedHp(view);
   return 'ok';
+}
+
+/**
+ * A split 역신 copy loses hp to every lane, but a lane's stream carries only its own hits: the copy on the watched lane
+ * takes the shared hp from the tick message, whichever of the two arrives last.
+ */
+function syncSharedHp(view: ClientView): void {
+  if (view.yeoksin) for (const e of view.lane.enemies) if (e.shared) e.hp = view.yeoksin.hp;
 }
 
 /** Applies a `mine` update; returns its acks, or [] when it is not newer than what the view holds. */
