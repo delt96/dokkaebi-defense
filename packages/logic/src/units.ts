@@ -132,7 +132,7 @@ registerCommand('move', (state, cmd) => {
   if (!state.slots[from]) return 'noUnit';
   if (isBigDef(unitDefFast(state.data, state.slots[from]!.defId))) return moveBig(state, from, cmd.to);
   if (!validSlot(state, cmd.to) || !state.open[cmd.to]) return 'closedSlot';
-  if (ownerSlot(state, cmd.to) !== cmd.to) return 'blocked';
+  if (footprint(state, ownerSlot(state, cmd.to)).length > 1) return 'blocked';
   if (cmd.from === cmd.to) return null;
   const a = state.slots[from]!;
   state.slots[from] = state.slots[cmd.to] ?? null;

@@ -278,6 +278,17 @@ describe('moving a 2x2 unit', () => {
     expect(s.slots).toEqual(before);
   });
 
+  test('a small unit moved onto a 2x2 anchor is refused', () => {
+    const { s } = board(8);
+    placeUnitForTest(s, 'jipsin', 5);
+    placeUnitForTest(s, 'jipsin', 0);
+    placeUnitForTest(s, BIG_ID, 3);
+    const before = structuredClone(s.slots);
+    expect(mv(s, { type: 'move', from: 5, to: 8 })).toBe('blocked');
+    expect(mv(s, { type: 'move', from: 0, to: 3 })).toBe('blocked');
+    expect(s.slots).toEqual(before);
+  });
+
   test('a closed cell in the target block is refused', () => {
     const { s } = board(8);
     s.open[1] = false;
