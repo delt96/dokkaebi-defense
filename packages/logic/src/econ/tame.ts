@@ -7,6 +7,7 @@ import { takeToken } from './ledger';
 import { setQuest } from './results';
 import { openMarketAfterBoss } from './market';
 import { huntTamed } from './hunts';
+import { hasFreeCell } from '../big';
 
 function tameTarget(state: GameState, enemyId: number): { def: TameTargetDef; enemyIndex: number } | null {
   const tame = state.data.economy?.tame;
@@ -41,7 +42,7 @@ export function tameCheck(state: GameState, enemyId: number): RejectReason | nul
     if ((enemy.vulns[def.needs.vulnSource]?.stacks ?? 0) < def.needs.stacks) return 'tameCondition';
   }
   if (state.tick < tameReadyTick(state, enemyId)) return 'cooldown';
-  if (!state.slots.some((u, i) => !u && state.open[i])) return 'noSlot';
+  if (!hasFreeCell(state)) return 'noSlot';
   if ((def.cost.buckwheat ?? 0) > state.buckwheat) return 'noBuckwheat';
   if ((def.cost.coins ?? 0) > state.coins) return 'noCoins';
   if ((def.cost.tokens ?? 0) > state.tokens) return 'noToken';

@@ -2,6 +2,7 @@ import type { GameData, GameEvent, GameState, JigeSource, RejectReason, UnitDef 
 import { freshUnit } from '../units';
 import { STORAGE_MAX_GRADE } from '../storage';
 import { registerCommand } from '../registry';
+import { ownerSlot } from '../big';
 
 export function jigeCandidates(data: GameData, defId: string): UnitDef[] {
   const offered = data.units.find(u => u.id === defId);
@@ -15,6 +16,7 @@ export function swapJige(state: GameState, source: JigeSource, result: string, e
   if (!econ || !state.data.economy?.market) return 'unknown';
   if (!source || !['board', 'storage'].includes(source.zone) || !Number.isSafeInteger(source.index) || source.index < 0) return 'badArgs';
   const { zone, index, unitId } = source;
+  if (zone === 'board' && ownerSlot(state, index) !== index) return 'badArgs';
   const units = zone === 'board' ? state.slots : state.storage;
   const unit = units?.[index];
   if (!units || !unit || unit.id !== unitId) return 'staleUnit';

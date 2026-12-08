@@ -3,6 +3,7 @@ import { registerCommand } from './registry';
 import { addUnit, chooseSlot, unitDefFast } from './units';
 import { onCollectionCombine } from './econ/quests';
 import { isEvolved, isTamedKind } from './econ/shop';
+import { ownerSlot } from './big';
 
 /** Units a combine can use: the board units, then the stored ones. */
 function ownedCounts(state: GameState): Map<string, number> {
@@ -159,6 +160,7 @@ export function combineEatenItems(state: GameState, result: string, slot?: numbe
   const recipe = state.data.recipes.find(r => r.result === result);
   if (!recipe || missingFrom(state, recipe.materials).length || needsEvolve(state, recipe)) return [];
   if (slot !== undefined) {
+    slot = ownerSlot(state, slot);
     const chosen = state.slots[slot];
     if (!chosen || !recipe.materials.includes(chosen.defId)) return [];
   }
@@ -211,8 +213,9 @@ export function combinePlan(state: GameState, result: string, slot?: number): Co
 
 registerCommand('combine', (state, cmd, events) => {
   if (cmd.type !== 'combine') return 'unknown';
-  const chosen = cmd.slot === undefined ? null : state.slots[cmd.slot];
-  if (cmd.slot !== undefined && !chosen) return 'noUnit';
+  const slot = cmd.slot === undefined ? undefined : ownerSlot(state, cmd.slot);
+  const chosen = slot === undefined ? null : state.slots[slot];
+  if (slot !== undefined && !chosen) return 'noUnit';
 
   const recipe = state.data.recipes.find(r => r.result === cmd.result);
   if (!recipe) return 'unknown';
@@ -222,7 +225,7 @@ registerCommand('combine', (state, cmd, events) => {
   const short = costShortfall(state, recipe);
   if (short) return short;
 
-  const { used, stored, resultSlot, replacedSlot } = pickMaterials(state, recipe, cmd.slot);
+  const { used, stored, resultSlot, replacedSlot } = pickMaterials(state, recipe, slot);
   if (resultSlot === null) return 'noSlot';
   const storage = state.storage ?? [];
   const replacedUnitId = replacedSlot < 0 ? -1 : state.slots[replacedSlot]!.id;

@@ -41,6 +41,11 @@ export function isFreeCell(state: GameState, i: number): boolean {
   return !!state.open[i] && !state.slots[i] && coverOwners(state)[i] === -1;
 }
 
+export function hasFreeCell(state: GameState): boolean {
+  const owners = coverOwners(state);
+  return state.slots.some((u, i) => !u && state.open[i] && owners[i] === -1);
+}
+
 export function footprint(state: GameState, slot: number): number[] {
   const u = state.slots[slot];
   if (!u || !isBigDef(unitDefFast(state.data, u.defId))) return [slot];

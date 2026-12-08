@@ -5,6 +5,7 @@ import { laneOf } from './lane';
 import { toTicks } from './flow';
 import { gradeValue, summonOddsForRound } from './data';
 import { takeToken } from './econ/ledger';
+import { hasFreeCell, isFreeCell, ownerSlot } from './big';
 
 const unitCache = new WeakMap<GameData, Map<string, UnitDef>>();
 export function unitDefFast(data: GameData, id: string): UnitDef {
@@ -39,7 +40,7 @@ export function chooseSlot(state: GameState, def: UnitDef): number | null {
   const wantEdge = def.range <= MELEE_MAX_RANGE;
   let fallback: number | null = null;
   for (let i = 0; i < state.slots.length; i++) {
-    if (!state.open[i] || state.slots[i]) continue;
+    if (!isFreeCell(state, i)) continue;
     if (lane.cells[i]!.isEdge === wantEdge) return i;
     if (fallback === null) fallback = i;
   }
@@ -87,7 +88,7 @@ export function receive(state: GameState, defId: string, events: GameEvent[], co
 
 registerCommand('summon', (state, _cmd, events) => {
   if (state.tokens <= 0) return 'noToken';
-  if (!state.slots.some((u, i) => !u && state.open[i])) return 'noSlot';
+  if (!hasFreeCell(state)) return 'noSlot';
   const quest = takeToken(state) === 'quest';
   // one draw per summon keeps the stream aligned; the pity only swaps what that draw gave
   let defId = rollSummon(state);
@@ -115,10 +116,12 @@ registerCommand('move', (state, cmd) => {
 
 registerCommand('sell', (state, cmd) => {
   if (cmd.type !== 'sell') return 'unknown';
-  if (!validSlot(state, cmd.slot) || !state.slots[cmd.slot]) return 'noUnit';
-  const def = unitDefFast(state.data, state.slots[cmd.slot]!.defId);
+  if (!validSlot(state, cmd.slot)) return 'noUnit';
+  const slot = ownerSlot(state, cmd.slot);
+  if (!state.slots[slot]) return 'noUnit';
+  const def = unitDefFast(state.data, state.slots[slot]!.defId);
   state.coins += state.data.balance.sellPrice[def.grade - 1] ?? 0;
-  state.slots[cmd.slot] = null;
+  state.slots[slot] = null;
   return null;
 });
 
