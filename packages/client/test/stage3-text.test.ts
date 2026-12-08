@@ -137,6 +137,10 @@ describe('sprites', () => {
   test('ordinary lane enemies have 24px lane art', () => {
     for (const id of ['japgwi', 'geuseundae', 'dueoksini']) expect(pngSize(`${dir}small/${id}.png`), id).toEqual([24, 24]);
   });
+  test('지네각시 the boss keeps its own 48px lane art, apart from the unit it is tamed into', () => {
+    expect(pngSize(`${dir}enemy/jinegaksi.png`)).toEqual([48, 48]);
+    expect(readFileSync(`${dir}enemy/jinegaksi.png`).equals(readFileSync(`${dir}jinegaksi.png`))).toBe(false);
+  });
 });
 
 describe('review fixes: aura for all, lockouts, cooldowns, slow radii, tamed units', () => {

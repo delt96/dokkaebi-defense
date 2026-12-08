@@ -13,11 +13,22 @@ export const SMALL_IDS: ReadonlySet<string> = new Set(
   Object.keys(import.meta.glob('../public/sprites/small/*.png')).map(path => path.slice(path.lastIndexOf('/') + 1, -4)),
 );
 
+/**
+ * Lane art for an enemy whose tamed unit (same id) wears other art: 지네각시 the boss keeps its first drawing on the
+ * lane, while the unit it is tamed into, on the board and in storage, shows the newer one.
+ */
+export const ENEMY_IDS: ReadonlySet<string> = new Set(
+  Object.keys(import.meta.glob('../public/sprites/enemy/*.png')).map(path => path.slice(path.lastIndexOf('/') + 1, -4)),
+);
+
 type ArtFile = { key: string; image: string; atlas?: string };
 export const spriteFile = (id: string): ArtFile => ({ key: id, image: `${BASE}sprites/${id}.png` });
 /** Texture key of an enemy's 24px lane art. */
 export const smallKey = (id: string): string => `small/${id}`;
 export const smallFile = (id: string): ArtFile => ({ key: smallKey(id), image: `${BASE}sprites/small/${id}.png` });
+/** Texture key of an enemy's own lane art (see ENEMY_IDS). */
+export const enemyKey = (id: string): string => `enemy/${id}`;
+export const enemyFile = (id: string): ArtFile => ({ key: enemyKey(id), image: `${BASE}sprites/enemy/${id}.png` });
 export const FX_FILES: readonly ArtFile[] = FX_KEYS.map(key => ({
   key: textureKey(key), image: `${BASE}fx/${key}.png`, atlas: `${BASE}fx/${key}.json`,
 }));
@@ -58,7 +69,9 @@ export function onArtProgress(cb: () => void): () => void {
 }
 
 export function warmArt(): void {
-  const files = [...Array.from(SPRITE_IDS, spriteFile), ...Array.from(SMALL_IDS, smallFile), ...FX_FILES];
+  const files = [
+    ...Array.from(SPRITE_IDS, spriteFile), ...Array.from(SMALL_IDS, smallFile), ...Array.from(ENEMY_IDS, enemyFile), ...FX_FILES,
+  ];
   warm.total += files.length;
   for (const file of files) {
     void loadArt(file, true).catch(() => { /* The match loader can retry failed requests. */ }).then(() => {

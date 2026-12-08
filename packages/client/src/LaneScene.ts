@@ -7,7 +7,7 @@ import type { Driver } from './driver';
 import type { BirthBanner } from './ui/birth';
 import { CELL, CENTER_H, CENTER_W, CENTER_X, CENTER_Y, GRADE_COLOR, NOTICE_SPAN, canvasInStorage, gradeShape, canvasToCell, cellCorner, cellPx, laneToCanvas } from './layout';
 import { FX_DEPTH, FxLayer, type AuraView, type StatusView } from './fx/FxLayer';
-import { FX_FILES, SMALL_IDS, SPRITE_IDS, loadArt, smallFile, smallKey, spriteFile } from './art';
+import { ENEMY_IDS, FX_FILES, SMALL_IDS, SPRITE_IDS, enemyFile, enemyKey, loadArt, smallFile, smallKey, spriteFile } from './art';
 import { spriteKey, tameArt } from './sprites';
 import { FX_FLAGS, auraBuffedBy, auraBuffedSlots, auraMarkedEnemies, enemyStatus, planEvents, planFromState, readReduceFx, slowLook, storedReduceFx, writeReduceFx, type FxCmd } from './fx/plan';
 
@@ -213,7 +213,8 @@ export class LaneScene extends Phaser.Scene {
     const data = this.driver.state.data;
     const sprites = [...data.units, ...data.enemies].filter(def => SPRITE_IDS.has(def.id)).map(def => spriteFile(def.id));
     const small = data.enemies.filter(def => SMALL_IDS.has(def.id)).map(def => smallFile(def.id));
-    this.load.addFile([...sprites, ...small, ...FX_FILES].map(file => new LaneArtFile(this.load, file)));
+    const own = data.enemies.filter(def => ENEMY_IDS.has(def.id)).map(def => enemyFile(def.id));
+    this.load.addFile([...sprites, ...small, ...own, ...FX_FILES].map(file => new LaneArtFile(this.load, file)));
     this.load.on('progress', (share: number) => this.onLoadProgress?.(Math.min(share, 0.99)));
   }
 
@@ -740,11 +741,13 @@ export class LaneScene extends Phaser.Scene {
     view.defId = defId;
     const radius = boss ? 14 : 6;
     const key = spriteKey(defId, SPRITE_IDS, this.artAlias) ?? defId;
+    // an enemy whose tamed unit wears newer art keeps its own lane drawing
+    const look = ENEMY_IDS.has(key) && this.textures.exists(enemyKey(key)) ? enemyKey(key) : key;
     // bosses and 격파 targets stand at full size; ordinary enemies use their 24px lane art, or the 32px art at 0.75
     const full = boss || !!def?.event;
     const small = !full && SMALL_IDS.has(key) && this.textures.exists(smallKey(key));
     const body = small ? this.add.image(0, 0, smallKey(key))
-      : this.hasTexture(key) ? this.add.image(0, 0, key).setScale(full ? 1 : 0.75)
+      : this.hasTexture(look) ? this.add.image(0, 0, look).setScale(full ? 1 : 0.75)
       : this.add.circle(0, 0, radius, ENEMY_COLOR[defId] ?? 0x7a6a9a).setStrokeStyle(1, 0xb8a8e8);
     view.add(body);
     const barY = boss ? -28 : body instanceof Phaser.GameObjects.Image ? -Math.round(body.displayHeight / 2) - 3 : -15;

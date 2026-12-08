@@ -465,3 +465,25 @@ test('reduce effects follows the OS setting until the player picks one, and mark
     vi.unstubAllGlobals();
   }
 });
+
+test('지네각시 the boss and its repeats wear their own lane art; the tamed 지네각시 on the board wears the unit art', () => {
+  const { scene } = setupScene(loadGameData('stage3'));
+  const keys: string[] = [];
+  const image = vi.fn((_x: number, _y: number, key: string) => {
+    keys.push(key);
+    const img = { displayHeight: 48, setScale: () => img };
+    return img;
+  });
+  const rectangle = vi.fn(() => {
+    const r = { setOrigin: () => r };
+    return r;
+  });
+  Object.assign(scene['add'], { image, rectangle });
+  scene['makeEnemy'](1, 'jinegaksi', true);
+  scene['makeEnemy'](2, 'jinegaksi5', true);
+  scene['makeEnemy'](3, 'gangcheori', true);
+  expect(keys).toEqual(['enemy/jinegaksi', 'enemy/jinegaksi', 'gangcheori']);
+  keys.length = 0;
+  scene['makeUnitView'](9, 'jinegaksi');
+  expect(keys).toEqual(['jinegaksi']);
+});

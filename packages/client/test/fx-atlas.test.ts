@@ -94,10 +94,10 @@ describe('statuses regenerated per enemy sprite', () => {
     for (const id of ['japgwi', 'geuseundae', 'dueoksini', 'jinegaksi', 'gangcheori', 'ev_oenun', 'ev_yagwang']) {
       const key = `frozen-${id}` as keyof typeof FX_SHEETS;
       const s = FX_SHEETS[key];
-      // ordinary enemies are drawn (and their sheets baked) from their 24px lane art
+      // ordinary enemies are drawn (and their sheets baked) from their 24px lane art, 지네각시 from its own lane art
       const sprites = join(__dirname, '..', 'public', 'sprites');
-      const small = join(sprites, 'small', `${id}.png`);
-      const sprite = readPng(existsSync(small) ? small : join(sprites, `${id}.png`));
+      const small = join(sprites, 'small', `${id}.png`), own = join(sprites, 'enemy', `${id}.png`);
+      const sprite = readPng(existsSync(small) ? small : existsSync(own) ? own : join(sprites, `${id}.png`));
       const sheet = readPng(join(PUBLIC, `${key}.png`));
       const json = JSON.parse(readFileSync(join(PUBLIC, `${key}.json`), 'utf8')) as { frames: { frame: { x: number; y: number } }[] };
       const on = (x: number, y: number) => x >= 0 && y >= 0 && x < sprite.w && y < sprite.h && sprite.alpha(x, y) > 0;

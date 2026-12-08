@@ -107,9 +107,12 @@ const spriteDir = join(CLIENT, 'public', 'sprites');
 const pngs = dir => new Set(readdirSync(dir).filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)));
 const sprites = pngs(spriteDir);
 const small = pngs(join(spriteDir, 'small'));
+const own = pngs(join(spriteDir, 'enemy'));
 const enemyIds = [...new Set(enemies.filter(e => !e.shared && sprites.has(e.id)).map(e => e.id))];
-// an ordinary enemy is drawn on the lane with its 24px art, so its status sheets follow that drawing
-const enemyArt = id => small.has(id) ? join(spriteDir, 'small', `${id}.png`) : join(spriteDir, `${id}.png`);
+// status sheets follow the drawing the lane shows: an ordinary enemy's 24px art, or an enemy's own lane art
+// (sprites/enemy, for an enemy whose tamed unit wears other art), else its sprite
+const enemyArt = id => small.has(id) ? join(spriteDir, 'small', `${id}.png`)
+  : own.has(id) ? join(spriteDir, 'enemy', `${id}.png`) : join(spriteDir, `${id}.png`);
 
 // --- what gets baked ---
 // until: cut a one-shot here (s); fps: sample rate; pivot: the effect's origin unless 'center' (of what is drawn)
