@@ -1,0 +1,79 @@
+import type { GameState, UnitDef } from './types';
+import { dist, laneOf, type Lane, type Vec2 } from './lane';
+import { unitDefFast } from './units';
+
+export function isBigDef(def: Pick<UnitDef, 'grade'>): boolean {
+  return def.grade >= 7;
+}
+
+export function blockCells(lane: Lane, anchor: number): number[] | null {
+  const { cols, rows } = lane;
+  if (anchor < 0 || anchor >= cols * rows) return null;
+  if (anchor % cols === cols - 1 || Math.floor(anchor / cols) === rows - 1) return null;
+  return [anchor, anchor + 1, anchor + cols, anchor + cols + 1];
+}
+
+export function blockCenter(lane: Lane, anchor: number): Vec2 {
+  const a = lane.cells[anchor]!;
+  const d = lane.cells[anchor + lane.cols + 1]!;
+  return { x: (a.x + d.x) / 2, y: (a.y + d.y) / 2 };
+}
+
+export function coverOwners(state: GameState): number[] {
+  const lane = laneOf(state);
+  const owners = new Array<number>(state.slots.length).fill(-1);
+  for (let i = 0; i < state.slots.length; i++) {
+    const u = state.slots[i];
+    if (!u) continue;
+    owners[i] = i;
+    if (!isBigDef(unitDefFast(state.data, u.defId))) continue;
+    for (const c of blockCells(lane, i) ?? []) owners[c] = i;
+  }
+  return owners;
+}
+
+export function ownerSlot(state: GameState, i: number): number {
+  const o = coverOwners(state)[i];
+  return o === undefined || o < 0 ? i : o;
+}
+
+export function isFreeCell(state: GameState, i: number): boolean {
+  return !!state.open[i] && !state.slots[i] && coverOwners(state)[i] === -1;
+}
+
+export function footprint(state: GameState, slot: number): number[] {
+  const u = state.slots[slot];
+  if (!u || !isBigDef(unitDefFast(state.data, u.defId))) return [slot];
+  return blockCells(laneOf(state), slot) ?? [slot];
+}
+
+export function unitOrigin(state: GameState, slot: number): Vec2 {
+  const lane = laneOf(state);
+  const u = state.slots[slot];
+  if (u && isBigDef(unitDefFast(state.data, u.defId)) && blockCells(lane, slot)) return blockCenter(lane, slot);
+  const c = lane.cells[slot]!;
+  return { x: c.x, y: c.y };
+}
+
+export function freeBlocks(state: GameState, freed: ReadonlySet<number> = new Set()): number[] {
+  const lane = laneOf(state);
+  const owners = coverOwners(state);
+  const out: number[] = [];
+  for (let a = 0; a < lane.cols * lane.rows; a++) {
+    const cells = blockCells(lane, a);
+    if (!cells) continue;
+    if (cells.every(c => state.open[c] && (freed.has(c) || (!state.slots[c] && owners[c] === -1)))) out.push(a);
+  }
+  return out;
+}
+
+export function nearestBlock(lane: Lane, p: Vec2): number {
+  let best = -1;
+  let bestD = Infinity;
+  for (let a = 0; a < lane.cols * lane.rows; a++) {
+    if (!blockCells(lane, a)) continue;
+    const d = dist(blockCenter(lane, a), p);
+    if (d < bestD - 1e-12) { bestD = d; best = a; }
+  }
+  return best;
+}

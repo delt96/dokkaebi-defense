@@ -4,6 +4,7 @@ export * from './data';
 export { baseData, difficultyData } from './difficulty';
 export * from './validate';
 export * from './lane';
+export * from './big';
 export * from './stats';
 export {
   createEcon, unitValue, nonQuestValue, questLoad, fitsCaps, takeToken, grantQuestTokens, economyVariant, stripEconomy,
