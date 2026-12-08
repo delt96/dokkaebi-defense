@@ -80,9 +80,10 @@ function gateOf(match: MatchState): GateView {
 function yeoksinOf(match: MatchState): YeoksinView | null {
   const y = match.yeoksin;
   if (!y) return null;
+  const damage = ROW_SEATS.map(s => match.seats[s]?.yeoksinDamage[y.stage - 1] ?? 0);
   return {
     stage: y.stage, hp: y.enemy.hp, maxHp: y.enemy.maxHp, seat: y.seat, enterTick: y.enterTick,
-    nextSeat: y.seat === null ? null : nextAliveSeat(match, y.seat),
+    nextSeat: y.seat === null ? null : nextAliveSeat(match, y.seat), split: y.split !== null, damage,
   };
 }
 

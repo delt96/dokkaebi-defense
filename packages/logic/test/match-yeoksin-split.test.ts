@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  createMatch, gateDeadlineTick, laneOf, loadGameData, matchHash, roundStartTick, stepMatch, yeoksinCopies,
+  buildFull, buildTick, createMatch, gateDeadlineTick, MatchStreamer, laneOf, loadGameData, matchHash, roundStartTick, stepMatch, yeoksinCopies,
   type GameData, type MatchState, type StepMatchResult,
 } from '../src/index';
 import { jumpToTick, placeUnitForTest, stepMatchUntil } from '../src/testing';
@@ -173,5 +173,44 @@ describe('yeoksin split', () => {
       return matchHash(m);
     };
     expect(run()).toBe(run());
+  });
+});
+
+describe('yeoksin split view', () => {
+  const names = { 1: 'a', 2: 'b', 3: 'c' };
+  test('the view marks the split, each new copy lane gets an enter batch, damage lists each seat', () => {
+    const m = atStage1([1, 2, 3]);
+    const streamer = new MatchStreamer(m);
+    m.seats[1]!.yeoksinDamage[0] = 40;
+    setHp(m, Math.floor(m.yeoksin!.enemy.maxHp * 0.3));
+    clear(m);
+    const out = streamer.afterStep(stepMatch(m, []));
+    const view = buildTick(m, names, 1);
+    expect(view.yeoksin).toMatchObject({ split: true, seat: null, nextSeat: null, damage: [40, 0, 0, 0, 0, 0] });
+    for (const s of [2, 3]) expect(out.lanes[s]).toContainEqual(expect.objectContaining({ t: 'enter', id: -1 }));
+    expect(out.lanes[1]!.some(e => e.t === 'enter')).toBe(false);
+  });
+  test('touring, the view is not split and still names the seat', () => {
+    const m = atStage1([1, 2, 3]);
+    expect(buildTick(m, names, 1).yeoksin).toMatchObject({ split: false, seat: 1, nextSeat: 2 });
+  });
+  test('a full view mid-split shows a copy in every alive lane', () => {
+    const m = atStage1([1, 2, 3]);
+    splitAtThreshold(m);
+    for (const s of [1, 2, 3]) {
+      const full = buildFull(m, 2, { watching: s, names, key: 'k', n: 0 });
+      expect(full.yeoksin!.split).toBe(true);
+      expect(full.lane.enemies.some(e => e.id === -1 && e.shared)).toBe(true);
+    }
+  });
+  test('a kill mid-split sends a kill event to every copy lane', () => {
+    const m = atStage1([1, 2, 3]);
+    splitAtThreshold(m);
+    const streamer = new MatchStreamer(m);
+    setHp(m, 1);
+    arm(m, 3);
+    let out: ReturnType<MatchStreamer['afterStep']> | null = null;
+    for (let i = 0; i < 400 && m.yeoksin; i++) out = streamer.afterStep(step(m));
+    for (const s of [1, 2, 3]) expect(out!.lanes[s]).toContainEqual({ t: 'kill', id: -1 });
   });
 });

@@ -17,7 +17,14 @@ export interface RowView {
   seat: number; name: string; status: 'alive' | 'spirit' | 'empty'; connected: boolean; reconnectTicksLeft: number | null;
   count: number; overLimitTicks: number; received: boolean; cause: EliminationCause | null; eliminatedTick: number | null;
 }
-export interface YeoksinView { stage: number; hp: number; maxHp: number; seat: number | null; enterTick: number; nextSeat: number | null }
+/**
+ * `split`: the 역신 has split into every living lane (then `seat` and `nextSeat` are null). `damage[seat - 1]`: what each
+ * seat has taken off this 역신 so far (0 for empty seats).
+ */
+export interface YeoksinView {
+  stage: number; hp: number; maxHp: number; seat: number | null; enterTick: number; nextSeat: number | null;
+  split: boolean; damage: number[];
+}
 /** stage 3 = both gates cleared. */
 export interface GateView { stage: number; kills: number; deadlineTick: number | null }
 export interface ClockView { tick: number; phase: 'prep' | 'round' | 'ended'; round: number; roundStartTick: number; roundEndTick: number }

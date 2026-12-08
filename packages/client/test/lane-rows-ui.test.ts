@@ -73,7 +73,7 @@ describe('online left rows', () => {
   test('a danger lane that is next keeps 위험 and shows the 다음 chip', () => {
     const { frame, view, setRow } = mountOnline();
     setRow(2, { count: 58 });
-    view().yeoksin = { stage: 1, hp: 80, maxHp: 100, seat: 3, enterTick: view().clock.tick, nextSeat: 2 };
+    view().yeoksin = { stage: 1, hp: 80, maxHp: 100, seat: 3, enterTick: view().clock.tick, nextSeat: 2, split: false, damage: [0, 0, 0, 0, 0, 0] };
     frame();
     const row = rowOf(2);
     expect(row.classList.contains('lv-danger')).toBe(true);
@@ -83,7 +83,7 @@ describe('online left rows', () => {
 
   test('the lane with the yeoksin shows the 역신 chip and bar, no 탈', () => {
     const { frame, view } = mountOnline();
-    view().yeoksin = { stage: 1, hp: 80, maxHp: 100, seat: 3, enterTick: view().clock.tick, nextSeat: 2 };
+    view().yeoksin = { stage: 1, hp: 80, maxHp: 100, seat: 3, enterTick: view().clock.tick, nextSeat: 2, split: false, damage: [0, 0, 0, 0, 0, 0] };
     frame();
     const row = rowOf(3);
     expect(row.querySelector('.chip.current')!.textContent).toBe('역신');

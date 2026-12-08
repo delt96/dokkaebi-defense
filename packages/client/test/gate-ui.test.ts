@@ -84,7 +84,7 @@ function mountOnline() {
     const v = view();
     v.clock = { ...v.clock, phase: 'round', round: 9, tick: DEADLINE - 600, roundEndTick: DEADLINE };
     v.gate = { stage: 1, kills: 0, deadlineTick: DEADLINE };
-    v.yeoksin = { stage: 1, hp: 1462, maxHp: 7480, seat: 2, enterTick: DEADLINE - 600, nextSeat: 1 };
+    v.yeoksin = { stage: 1, hp: 1462, maxHp: 7480, seat: 2, enterTick: DEADLINE - 600, nextSeat: 1, split: false, damage: [0, 0, 0, 0, 0, 0] };
     frame();
     frame(2000);
   };
@@ -203,7 +203,7 @@ describe('역신이 옵니다 over the entrance', () => {
     const v = m.view();
     v.clock = { ...v.clock, phase: 'round', round: 7, tick: 5000, roundEndTick: 5400 };
     v.gate = { stage: 1, kills: 0, deadlineTick: DEADLINE };
-    v.yeoksin = { stage: 1, hp: 6632, maxHp: 7480, seat: 2, enterTick: 5000 - stayTicks + left, nextSeat: 1 };
+    v.yeoksin = { stage: 1, hp: 6632, maxHp: 7480, seat: 2, enterTick: 5000 - stayTicks + left, nextSeat: 1, split: false, damage: [0, 0, 0, 0, 0, 0] };
     m.frame();
     return m;
   }
@@ -221,10 +221,10 @@ describe('역신이 옵니다 over the entrance', () => {
 
   test('here in my lane it says when it leaves; gone once it has left', () => {
     const { view, frame } = comingIn(160);
-    view().yeoksin = { stage: 1, hp: 6632, maxHp: 7480, seat: 1, enterTick: 5000 - stayTicks + 140, nextSeat: 2 };
+    view().yeoksin = { stage: 1, hp: 6632, maxHp: 7480, seat: 1, enterTick: 5000 - stayTicks + 140, nextSeat: 2, split: false, damage: [0, 0, 0, 0, 0, 0] };
     frame();
     expect($('#gate-near')!.textContent).toBe('역신이 내 고개에 · 7초 뒤 떠남');
-    view().yeoksin = { stage: 1, hp: 6632, maxHp: 7480, seat: 2, enterTick: 5000, nextSeat: 3 };
+    view().yeoksin = { stage: 1, hp: 6632, maxHp: 7480, seat: 2, enterTick: 5000, nextSeat: 3, split: false, damage: [0, 0, 0, 0, 0, 0] };
     frame();
     frame();
     expect($('#gate-near')!.textContent).toBe('');
