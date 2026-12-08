@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
-  applyCommand, step, tameCheck, auraAttackPower, blockCells, blockCenter, coverOwners, createGame, footprint, inRange, slotDistance, freeBlocks, isFreeCell, laneOf, loadGameData,
+  applyCommand, parseClientCommand, toWire, step, tameCheck, auraAttackPower, blockCells, blockCenter, coverOwners, createGame, footprint, inRange, slotDistance, freeBlocks, isFreeCell, laneOf, loadGameData,
   nearestBlock, ownerSlot, unitOrigin,
 } from '../src/index';
 import { forceRound, placeUnitForTest, withoutMarketLock } from '../src/testing';
-import type { Enemy, GameData, GameState } from '../src/types';
+import type { Command, Enemy, GameData, GameState } from '../src/types';
 
 export const BIG_ID = 'test_big7';
 
@@ -174,5 +174,23 @@ describe('cells under a 2x2 unit stay taken', () => {
     const { s } = crowded();
     expect(applyCommand(s, { type: 'store', slot: 9 }, [])).toBe('notStorable');
     expect(s.slots[8]).not.toBeNull();
+  });
+  test('commands carrying the anchor unit id pass the stale check from a covered cell', () => {
+    const { s, big } = crowded();
+    expect(applyCommand(s, { type: 'store', slot: 9, unitId: big.id }, [])).toBe('notStorable');
+    expect(applyCommand(s, { type: 'sell', slot: 15, unitId: big.id + 1000 }, [])).toBe('staleUnit');
+    const before = s.coins;
+    expect(applyCommand(s, { type: 'sell', slot: 15, unitId: big.id }, [])).toBeNull();
+    expect(s.coins).toBe(before + 400);
+    expect(s.slots[8]).toBeNull();
+  });
+  test('wire commands for a covered cell resolve to the anchor id', () => {
+    const { s, big } = crowded();
+    const store = toWire({ type: 'store', slot: 9 }, s);
+    expect(store.args).toMatchObject({ slot: 9, unitId: big.id });
+    expect(applyCommand(s, parseClientCommand({ seq: 1, ...store })!.cmd as Command, [])).toBe('notStorable');
+    const sell = parseClientCommand({ seq: 2, ...toWire({ type: 'sell', slot: 15 }, s) })!.cmd as Command;
+    expect(applyCommand(s, sell, [])).toBeNull();
+    expect(s.slots[8]).toBeNull();
   });
 });
