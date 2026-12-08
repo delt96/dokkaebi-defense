@@ -13,6 +13,6 @@ export function birthOf(data: GameData, event: GameEvent): Birth | null {
   else return null;
   const def = unitDefFast(data, event.defId);
   const hidden = !!def.hidden;
-  if (def.grade !== 6 && !hidden) return null;
+  if (def.grade < 6 && !hidden) return null;
   return { via, defId: event.defId, unitId: event.unitId, grade: def.grade, hidden };
 }

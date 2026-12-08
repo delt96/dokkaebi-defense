@@ -69,11 +69,11 @@ describe('stage 3 data, grades 1-4', () => {
 describe('stage 3 data, grades 5-6 and hidden', () => {
   test('full v7 counts: 120 normal + 5 recruits, 112 ordinary recipes, physical 67', () => {
     expect([5, 6].map(g => normal(g).length)).toEqual([28, 32]);
-    expect(d3.units.filter(u => !u.hidden).length).toBe(120);
+    expect(d3.units.filter(u => !u.hidden && u.grade <= 6).length).toBe(120);
     expect(d3.units.filter(u => u.hidden && u.grade === 4).map(u => u.id).sort()).toEqual(['bulgasari', 'eoduksini', 'gangcheori', 'jinegaksi', 'ssireumdokkaebi']);
     expect(d3.units.filter(u => !u.hidden && u.damageType === 'physical').length).toBe(67);
     expect([5, 6].map(g => normal(g).filter(u => u.damageType === 'physical').length)).toEqual([16, 16]);
-    expect(d3.recipes.filter(r => r.kind !== 'tame').length).toBe(112);
+    expect(d3.recipes.filter(r => r.kind !== 'tame' && r.result !== 'cheonhadaejanggun').length).toBe(112);
   });
 
   test('every v7 row matches stats, name, recipe and cost', () => {
@@ -131,7 +131,7 @@ describe('stage 3 balance stands on its own', () => {
       tokens: { start: 4, perRound: 3, toCoins: 25 },
       coins: { perKill: 1, roundEnd: 10, boss: 60 },
       bossBuckwheat: 2,
-      sellPrice: [5, 10, 20, 40, 80, 180],
+      sellPrice: [5, 10, 20, 40, 80, 180, 400],
       limit: 60, limitSeconds: 5, limitInstantFromRound: 65,
       summonOddsByRound: [{ fromRound: 1, odds: [1, 0, 0] }],
       summonOdds: [1, 0, 0], pityEvery: 5,
@@ -145,6 +145,7 @@ describe('stage 3 balance stands on its own', () => {
       resistByRound: { fromRound: 20, toRound: 70, top: 0.55, cap: 0.8 },
       zoneSlow: { pctFactor: 1 },
       finalCleanup: true,
+      grade7FromRound: 51,
     });
     expect(d3.coop).toEqual({
       yeoksin: [
@@ -192,10 +193,10 @@ describe('exclusive recipes of the recruits', () => {
   ];
 
   test('names, families and exact pairs; 120 normal + 5 recruits + 5 upper hidden, 112 + 5 recipes', () => {
-    expect(d3.units.filter(u => !u.hidden).length).toBe(120);
+    expect(d3.units.filter(u => !u.hidden && u.grade <= 6).length).toBe(120);
     expect(d3.units.filter(u => u.hidden && u.grade === 4).length).toBe(5);
     expect(d3.units.filter(u => u.hidden && u.grade === 6).map(u => u.id).sort()).toEqual(TABLE.map(t => t[0]).sort());
-    expect(d3.recipes.filter(r => r.kind !== 'tame').length).toBe(112);
+    expect(d3.recipes.filter(r => r.kind !== 'tame' && r.result !== 'cheonhadaejanggun').length).toBe(112);
     expect(d3.recipes.filter(r => r.kind === 'tame').length).toBe(5);
     for (const [id, name, type, recruit, partner] of TABLE) {
       expect(unitDef(d3, id)).toMatchObject({ name, grade: 6, hidden: true, damageType: type });

@@ -183,5 +183,7 @@
   { "id": "satbadolgaejangsa", "name": "샅바돌개장사", "grade": 6, "hidden": true, "damageType": "physical", "range": 2.0, "interval": 1.0, "factor": 1.04,
     "skills": [{"trigger": {"kind": "nth", "n": 4}, "effects": [{"kind": "splash", "radius": 1.2, "mult": 3.25}, {"kind": "stun", "seconds": 1.5, "radius": 1.25}]}] },
   { "id": "geumeumdeungjigi", "name": "그믐등지기", "grade": 6, "hidden": true, "damageType": "magical", "range": 2.5, "interval": 1.1, "factor": 0.44,
-    "skills": [{"trigger": {"kind": "nth", "n": 4}, "effects": [{"kind": "splash", "radius": 1.8, "mult": 4.06}, {"kind": "slow", "pct": 0.3, "seconds": 2, "radius": 1.8}]}] }
+    "skills": [{"trigger": {"kind": "nth", "n": 4}, "effects": [{"kind": "splash", "radius": 1.8, "mult": 4.06}, {"kind": "slow", "pct": 0.3, "seconds": 2, "radius": 1.8}]}] },
+  { "id": "cheonhadaejanggun", "name": "천하대장군", "grade": 7, "damageType": "magical", "range": 4.5, "interval": 1, "factor": 4.36,
+    "skills": [{"trigger": {"kind": "always"}, "effects": [{"kind": "splash", "radius": 1.5, "mult": 0.5}]}] }
 ]

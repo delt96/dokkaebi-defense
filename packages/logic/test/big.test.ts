@@ -6,18 +6,9 @@ import {
 import { forceRound, placeUnitForTest, withoutMarketLock } from '../src/testing';
 import type { Command, Enemy, GameData, GameEvent, GameState } from '../src/types';
 
-export const BIG_ID = 'test_big7';
+export const BIG_ID = 'cheonhadaejanggun';
 
-export function dataWithBigUnit(): GameData {
-  const base = loadGameData('stage3');
-  const template = base.units[0]!;
-  return {
-    ...base,
-    units: [...base.units, { ...template, id: BIG_ID, name: 'big7', grade: 7, hidden: true }],
-    recipes: [...base.recipes, { result: BIG_ID, materials: ['bihyeongrang', 'gimseobang', 'jejuyeonggam'], cost: { coins: 100, buckwheat: 2 } }],
-    balance: { ...base.balance, grade7FromRound: 51 },
-  };
-}
+export const dataWithBigUnit = (): GameData => structuredClone(loadGameData('stage3'));
 
 const lane = laneOf({ data: loadGameData('stage3') });
 
@@ -101,7 +92,6 @@ describe('cells under a 2x2 unit stay taken', () => {
 
   function crowded() {
     const data = withoutMarketLock(dataWithBigUnit());
-    data.balance = { ...data.balance, sellPrice: [...data.balance.sellPrice, 400] };
     const s = createGame(data, 1);
     forceRound(s, 1);
     placeUnitForTest(s, 'jipsin', 0);
@@ -324,7 +314,7 @@ describe('moving a 2x2 unit', () => {
 });
 
 describe('combining a grade 7', () => {
-  const MATS = ['bihyeongrang', 'gimseobang', 'jejuyeonggam'];
+  const MATS = ['bihyeongrang', 'bangmangidokkaebi', 'gamtudokkaebi'];
   function board(round: number, cells: number[]) {
     const s = createGame(withoutMarketLock(dataWithBigUnit()), 1);
     forceRound(s, round);
@@ -353,7 +343,7 @@ describe('combining a grade 7', () => {
     expect(s.slots[15]!.defId).toBe('jipsin');
     expect(s.slots[2]!.defId).toBe(BIG_ID);
     expect(s.slots.filter(Boolean)).toHaveLength(2);
-    expect(s.coins).toBe(400);
+    expect(s.coins).toBe(350);
     expect(s.buckwheat).toBe(3);
     expect(events.find(e => e.type === 'combine').slot).toBe(2);
   });
@@ -362,7 +352,7 @@ describe('combining a grade 7', () => {
     locked.coins = 0;
     expect(combine(locked)).toBe('locked');
     const open = board(51, [8, 9, 14]);
-    open.coins = 100;
+    open.coins = 150;
     expect(combine(open)).toBeNull();
     expect(open.coins).toBe(0);
   });
@@ -434,8 +424,8 @@ describe('combining a grade 7', () => {
   });
   test('a charmed stored copy is used when nothing bare is left', () => {
     const s = board(51, []);
-    placeUnitForTest(s, 'gimseobang', 9);
-    placeUnitForTest(s, 'jejuyeonggam', 14);
+    placeUnitForTest(s, 'bangmangidokkaebi', 9);
+    placeUnitForTest(s, 'gamtudokkaebi', 14);
     const stored = placeUnitForTest(s, 'bihyeongrang', 20);
     stored.item = 'x';
     s.slots[20] = null;

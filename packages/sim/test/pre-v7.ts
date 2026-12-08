@@ -7,7 +7,7 @@ export const V7_NEW_UNITS = ['dasikpan', 'seongjudanji', 'yeongdeunghalmang', 'c
 export function preV7Sources(recipes: DataSources['stage3']['recipes'] = v6Recipes): DataSources {
   const src = dataSources();
   src.stage3.recipes = recipes;
-  src.stage3.units = src.stage3.units.filter(u => !V7_NEW_UNITS.includes(u.id));
+  src.stage3.units = src.stage3.units.filter(u => !V7_NEW_UNITS.includes(u.id) && u.grade < 7);
   delete (src.stage3.onBasicHit as Record<string, unknown>)['seongjudanji'];
   const byeongpung = src.stage3.units.find(u => u.id === 'cheonnyeonbyeongpung')!;
   byeongpung.range = 2.5;

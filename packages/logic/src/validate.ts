@@ -212,10 +212,13 @@ export function validateData(data: GameData): { errors: string[]; warnings: stri
       errors.push(`recipe ${r.result} shape ${grades.join('+')} != ${shapes.map(s => s.join('+')).join(' or ')}`);
     }
     const wantCost = costKey(COSTS[result.grade]);
-    if (costKey(r.cost) !== wantCost) errors.push(`recipe ${r.result} cost ${costKey(r.cost)} != ${wantCost}`);
+    if (result.grade < 7 && costKey(r.cost) !== wantCost) errors.push(`recipe ${r.result} cost ${costKey(r.cost)} != ${wantCost}`);
     for (const m of r.materials) {
       const g = byId.get(m)!.grade;
       if (g >= result.grade) errors.push(`recipe ${r.result} material ${m} grade ${g} is not below ${result.grade}`);
+    }
+    if (result.grade >= 7) {
+      if (r.materials.length !== 3 || r.materials.some(m => byId.get(m)!.grade !== 6 || byId.get(m)!.hidden)) errors.push(`recipe ${r.result} needs three ordinary grade 6 materials`);
     }
     if (result.grade === 6) {
       const fives = r.materials.filter(m => byId.get(m)!.grade === 5);
@@ -246,7 +249,12 @@ export function validateData(data: GameData): { errors: string[]; warnings: stri
     if (!reachable.has(u.id)) errors.push(`unit ${u.id} (grade ${u.grade}) is not reachable from summons`);
     const demand = recipeDemand(data, u.id);
     if (demand > 7) errors.push(`unit ${u.id} is used in ${demand} recipes (max 7)`);
-    if (u.grade < maxGrade && !data.recipes.some(r => r.materials.includes(u.id))) errors.push(`unit ${u.id} (grade ${u.grade}) is not used in any recipe`);
+    if (u.grade < maxGrade && u.grade <= 5 && !data.recipes.some(r => r.materials.includes(u.id))) errors.push(`unit ${u.id} (grade ${u.grade}) is not used in any recipe`);
+  }
+
+  const grade7From = data.balance.grade7FromRound;
+  if (data.units.some(u => u.grade >= 7) && !(Number.isInteger(grade7From) && grade7From! >= 1 && grade7From! <= data.balance.rounds)) {
+    errors.push('grade 7 unit without a valid grade7FromRound');
   }
 
   for (const w of data.waves) {

@@ -100,6 +100,11 @@ describe('economy ledger', () => {
     expect(new Set(sixes)).toEqual(new Set([36, 40]));
   });
 
+  test('unitValue: grade 7 is the sum of its three materials', () => {
+    const mats = ['bihyeongrang', 'bangmangidokkaebi', 'gamtudokkaebi'];
+    expect(unitValue(d3, 'cheonhadaejanggun')).toBe(mats.reduce((n, id) => n + unitValue(d3, id), 0));
+  });
+
   test('economyVariant drops only the switched-off sections; stripEconomy removes economy', () => {
     const base = loadGameData('stage3');
     const d = economyVariant(base, { market: false, team: false });
