@@ -270,6 +270,7 @@ export function applyTick(view: ClientView, msg: TickMsg): 'ok' | 'gap' {
   view.rows = copy.rows;
   view.gate = copy.gate;
   view.yeoksin = copy.yeoksin;
+  syncSharedHp(view);
   return 'ok';
 }
 
@@ -329,7 +330,16 @@ export function applyLane(view: ClientView, msg: LaneMsg): 'ok' | 'gap' | 'ignor
     lane.tick = batch.tick;
     lane.fires = lane.fires.filter(f => batch.tick < f.endTick);
   }
+  syncSharedHp(view);
   return 'ok';
+}
+
+/**
+ * A split 역신 copy loses hp to every lane, but a lane's stream carries only its own hits: the copy on the watched lane
+ * takes the shared hp from the tick message, whichever of the two arrives last.
+ */
+function syncSharedHp(view: ClientView): void {
+  if (view.yeoksin) for (const e of view.lane.enemies) if (e.shared) e.hp = view.yeoksin.hp;
 }
 
 /** Applies a `mine` update; returns its acks, or [] when it is not newer than what the view holds. */

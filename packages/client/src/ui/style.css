@@ -409,7 +409,7 @@ body.online #top .line.second.urgent { color: #ff9482; }
 body.online #top .line.second { display: flex; align-items: center; gap: 6px; }
 body.online #top .line.second .l2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the 역신 bar: each seat's share of max hp taken off, in its seat colour, then the hp still standing */
-body.online #top .ybar { flex: 0 0 220px; height: 9px; display: flex; background: #1a1420; border: 1px solid var(--panel-edge); }
+body.online #top .ybar { flex: 0 0 150px; height: 9px; display: flex; background: #1a1420; border: 1px solid var(--panel-edge); }
 body.online #top .ybar i { display: block; height: 100%; }
 body.online #top .ybar .part { position: relative; overflow: hidden; }
 body.online #top .ybar .part::after { content: attr(data-seat); position: absolute; inset: 0; font: bold 7px/9px sans-serif; color: #120c16; text-align: center; }

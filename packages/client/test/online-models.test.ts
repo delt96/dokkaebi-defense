@@ -299,11 +299,6 @@ describe('split yeoksin on the online screen', () => {
     expect(recentKillBar(4000)).toMatchObject({ stage: 1, parts: [{ seat: 1 }, { seat: 2 }] });
     expect(recentKillBar(4200)).toBeNull();
   });
-  test('a split copy in my lane draws the shared hp, not the hp its own lane events left', () => {
-    const v = splitView();
-    v.lane.enemies = [{ id: -1, defId: 'yeoksin1', hp: 80, maxHp: 100, boss: false, shared: true, d: 0, t: 5000, speed: 2 }];
-    expect(viewToGameState(v, data, [], 5000).enemies[0]!.hp).toBe(30);
-  });
   test('the top line draws the per-seat bar while a 역신 is on the field', () => {
     document.body.innerHTML = '<div id="top"></div>';
     renderTop(splitView(), data);

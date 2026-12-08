@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  buildFull, buildTick, createMatch, gateDeadlineTick, MatchStreamer, laneOf, loadGameData, matchHash, roundStartTick, stepMatch, yeoksinCopies,
+  applyFull, applyLane, applyTick, buildFull, buildTick, createMatch, diffViews, gateDeadlineTick, MatchStreamer, laneOf, loadGameData, matchHash, roundStartTick, stepMatch, yeoksinCopies,
   type GameData, type MatchState, type StepMatchResult,
 } from '../src/index';
 import { jumpToTick, placeUnitForTest, stepMatchUntil } from '../src/testing';
@@ -202,6 +202,29 @@ describe('yeoksin split view', () => {
       expect(full.yeoksin!.split).toBe(true);
       expect(full.lane.enemies.some(e => e.id === -1 && e.shared)).toBe(true);
     }
+  });
+  test('a streamed view of a lane that never hits the copy still shows the shared hp, as a fresh full view does', () => {
+    const m = atStage1([1, 2, 3]);
+    for (const s of [1, 3]) arm(m, s);
+    m.yeoksin!.enemy.maxHp = 1e8;
+    setHp(m, 0.3e8 + 1000);
+    const streamer = new MatchStreamer(m);
+    let n = 0;
+    const view = applyFull(buildFull(m, 2, { watching: 2, names, key: 'k', n }));
+    let split = false;
+    for (let i = 0; i < 60 && m.yeoksin; i++) {
+      const r = step(m);
+      const out = streamer.afterStep(r);
+      n++;
+      applyTick(view, buildTick(m, names, n));
+      applyLane(view, { n, seat: 2, batches: [{ tick: r.tick, events: out.lanes[2]! }] });
+      split ||= r.events.some(e => e.type === 'yeoksinSplit');
+    }
+    expect(split).toBe(true);
+    expect(view.lane.enemies.find(e => e.id === -1)!.hp).toBe(m.yeoksin!.enemy.hp);
+    // the test driver clears ordinary enemies on the server without a stream event, so compare the 역신 and the top only
+    const diff = diffViews(view, applyFull(buildFull(m, 2, { watching: 2, names, key: 'k', n })));
+    expect(diff.filter(p => !/^lane\.enemies\[id=\d+\]$/.test(p))).toEqual([]);
   });
   test('a kill mid-split sends a kill event to every copy lane', () => {
     const m = atStage1([1, 2, 3]);
