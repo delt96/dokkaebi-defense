@@ -73,7 +73,7 @@ describe('stage 3 data, grades 5-6 and hidden', () => {
     expect(d3.units.filter(u => u.hidden && u.grade === 4).map(u => u.id).sort()).toEqual(['bulgasari', 'eoduksini', 'gangcheori', 'jinegaksi', 'ssireumdokkaebi']);
     expect(d3.units.filter(u => !u.hidden && u.damageType === 'physical').length).toBe(67);
     expect([5, 6].map(g => normal(g).filter(u => u.damageType === 'physical').length)).toEqual([16, 16]);
-    expect(d3.recipes.filter(r => r.kind !== 'tame' && r.result !== 'cheonhadaejanggun').length).toBe(112);
+    expect(d3.recipes.filter(r => r.kind !== 'tame' && unitDef(d3, r.result).grade <= 6).length).toBe(112);
   });
 
   test('every v7 row matches stats, name, recipe and cost', () => {
@@ -196,7 +196,7 @@ describe('exclusive recipes of the recruits', () => {
     expect(d3.units.filter(u => !u.hidden && u.grade <= 6).length).toBe(120);
     expect(d3.units.filter(u => u.hidden && u.grade === 4).length).toBe(5);
     expect(d3.units.filter(u => u.hidden && u.grade === 6).map(u => u.id).sort()).toEqual(TABLE.map(t => t[0]).sort());
-    expect(d3.recipes.filter(r => r.kind !== 'tame' && r.result !== 'cheonhadaejanggun').length).toBe(112);
+    expect(d3.recipes.filter(r => r.kind !== 'tame' && unitDef(d3, r.result).grade <= 6).length).toBe(112);
     expect(d3.recipes.filter(r => r.kind === 'tame').length).toBe(5);
     for (const [id, name, type, recruit, partner] of TABLE) {
       expect(unitDef(d3, id)).toMatchObject({ name, grade: 6, hidden: true, damageType: type });

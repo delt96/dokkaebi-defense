@@ -7,7 +7,7 @@ import { forceRound, placeUnitForTest } from '@dorandi/logic/testing';
 import { emptyOpenSlots, followBoss, normalBot, placementFix } from '../src/bots';
 import { bigRoom, centreBlock, centreMove } from '../src/stage3/bigBot';
 import { combineGainAll, prepareRound } from '../src/stage3/combineGain';
-import { targetBot } from '../src/stage3/targetBot';
+import { GRADE7_FROM, targetBot } from '../src/stage3/targetBot';
 import { shredPlacement } from '../src/stage3/shred';
 import { auraPlacement } from '../src/stage3/synergy';
 import { grade7Markdown, grade7Run } from '../src/stage3/grade7';
@@ -122,17 +122,18 @@ describe('grade 7 bot helpers', () => {
 describe('grade 7 target bot', () => {
   const bot = (grade7: boolean) => targetBot(1, { policy: { ...POLICY, grade7 } });
 
-  test('from round 40 it aims at the grade 7; off it never does', () => {
-    const s = board(40, []);
+  test('from round 30 it aims at the grade 7; off it never does', () => {
+    expect(GRADE7_FROM).toBe(30);
+    const s = board(GRADE7_FROM, []);
     const on = bot(true);
     on.decide(s);
     expect(MATS).toContain(on.currentTarget());
-    const ready = board(40, MATS.map((m, i) => [m, i] as [string, number]));
+    const ready = board(GRADE7_FROM, MATS.map((m, i) => [m, i] as [string, number]));
     const all = bot(true);
     all.decide(ready);
     expect(all.currentTarget()).toBe(BIG);
     const early = bot(true);
-    early.decide(board(39, []));
+    early.decide(board(GRADE7_FROM - 1, []));
     expect(early.currentTarget()).not.toBe(BIG);
     const off = bot(false);
     off.decide(s);
@@ -188,10 +189,16 @@ describe('grade 7 in whole games', () => {
   }, 300_000);
 
   test('grade7 off plays exactly as before in six-seat matches', async () => {
-    expect(matchHash(hard, 1, 'target')).toBe('c79fc022');
+    // The final match state in the hash carries the data, so the grade 7 stats the golden was taken with are pinned;
+    // a grade7-off match never builds the grade 7, so its stats cannot change the play.
+    const golden = structuredClone(hard);
+    const big = golden.units.find(u => u.id === BIG)!;
+    big.factor = 4.36;
+    big.skills = [{ trigger: { kind: 'always' }, effects: [{ kind: 'splash', radius: 1.5, mult: 0.5 }] }];
+    expect(matchHash(golden, 1, 'target')).toBe('c79fc022');
     // vitest's worker RPC times out after a fixed 60 s; two matches in one synchronous block can pass that under load
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(matchHash(hard, 1, 'switch')).toBe('1291024a');
+    expect(matchHash(golden, 1, 'switch')).toBe('1291024a');
   }, 300_000);
 
   test('grade7Run gives a row per seat and the markdown has an off and an on line per bot', async () => {

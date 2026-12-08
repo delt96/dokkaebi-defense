@@ -219,6 +219,9 @@ export function validateData(data: GameData): { errors: string[]; warnings: stri
     }
     if (result.grade >= 7) {
       if (r.materials.length !== 3 || r.materials.some(m => byId.get(m)!.grade !== 6 || byId.get(m)!.hidden)) errors.push(`recipe ${r.result} needs three ordinary grade 6 materials`);
+      if (!((r.cost?.buckwheat ?? 0) > COSTS[6]!.buckwheat! && (r.cost?.coins ?? 0) > COSTS[6]!.coins!)) {
+        errors.push(`recipe ${r.result} must cost more buckwheat and coins than a grade 6 recipe`);
+      }
     }
     if (result.grade === 6) {
       const fives = r.materials.filter(m => byId.get(m)!.grade === 5);

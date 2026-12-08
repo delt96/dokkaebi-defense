@@ -18,10 +18,9 @@ describe('the grade 7 unit in real data', () => {
     expect(d3.balance.sellPrice[6]).toBe(400);
   });
 
-  test('start firepower is 3x the best ordinary grade 6 single-target dps', () => {
-    const best = Math.max(...d3.units.filter(u => u.grade === 6 && !u.hidden).map(u => u.factor / u.interval));
-    const big = unitDef(d3, ID);
-    expect(big.factor / big.interval).toBeCloseTo(best * 3, 1);
+  test('tuned firepower: a light single hit with a wide splash, so crowds fall faster than bosses', () => {
+    expect(unitDef(d3, ID)).toMatchObject({ interval: 1, factor: 0.8 });
+    expect(unitDef(d3, ID).skills).toEqual([{ trigger: { kind: 'always' }, effects: [{ kind: 'splash', radius: 1.5, mult: 2.5 }] }]);
   });
 
   test('stages 1 and 2 have no grade 7', () => {

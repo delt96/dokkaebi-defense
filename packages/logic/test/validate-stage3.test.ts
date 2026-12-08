@@ -119,6 +119,13 @@ describe('grade 7 rules', () => {
     expect(errs(d => { recipe(d).materials = ['bihyeongrang', 'bangmangidokkaebi']; }))
       .toContain('recipe cheonhadaejanggun needs three ordinary grade 6 materials');
   });
+  test('a grade 7 recipe costs more buckwheat and more coins than a grade 6 one', () => {
+    const msg = 'recipe cheonhadaejanggun must cost more buckwheat and coins than a grade 6 recipe';
+    expect(errs(() => {})).not.toContain(msg);
+    expect(errs(d => { recipe(d).cost = { buckwheat: 1, coins: 150 }; })).toContain(msg);
+    expect(errs(d => { recipe(d).cost = { buckwheat: 2, coins: 60 }; })).toContain(msg);
+    expect(errs(d => { delete recipe(d).cost; })).toContain(msg);
+  });
   test('a grade 7 unit needs grade7FromRound', () => {
     expect(errs(d => { delete d.balance.grade7FromRound; })).toContain('grade 7 unit without a valid grade7FromRound');
     expect(errs(d => { d.balance.grade7FromRound = 99; })).toContain('grade 7 unit without a valid grade7FromRound');

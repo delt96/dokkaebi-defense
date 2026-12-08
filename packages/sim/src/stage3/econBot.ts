@@ -16,7 +16,7 @@ export interface EconPolicy {
   shred?: boolean;
   /** Shop item bought and kept on the strongest grade 6 (missing: none). */
   item?: string;
-  /** Chase the grade 7 from round 40 and keep it on the centre block (missing: off). */
+  /** Chase the grade 7 from round 30 and keep it on the centre block (missing: off). */
   grade7?: boolean;
 }
 export type TargetBot = Bot & { currentTarget(): string | null };
@@ -30,9 +30,13 @@ const holdsTree5 = (state: GameState, target: string | null): boolean => {
   return state.slots.some(u => u && tree.has(u.defId) && unitDefFast(state.data, u.defId).grade === 5);
 };
 
-/** Coins kept back for the final combine: its recipe coin cost once a grade 5 of the target tree is held. */
+/**
+ * Coins kept back for the final combine: its recipe coin cost once a grade 5 of the target tree is held. A grade 7 is
+ * the target only once its grade 6 materials are held, and those leave no grade 5 behind, so it always keeps its cost.
+ */
 export function reserveCoins(state: GameState, target: string | null): number {
-  if (!holdsTree5(state, target)) return 0;
+  if (!target) return 0;
+  if (!isBigDef(unitDefFast(state.data, target)) && !holdsTree5(state, target)) return 0;
   return state.data.recipes.find(r => r.result === target && r.kind !== 'tame')?.cost?.coins ?? 0;
 }
 

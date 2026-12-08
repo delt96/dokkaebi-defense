@@ -108,7 +108,7 @@ const SYNERGY_MARGIN = 4;
 /** From this round the shred policy builds a grade 5 shredder when the board has none. */
 const SHRED_FROM = 31;
 /** From this round the grade 7 policy chases the grade 7 (made from round 51 by the game's lock). */
-export const GRADE7_FROM = 40;
+export const GRADE7_FROM = 30;
 
 /** Normal grade 6 not yet built with the best synergy score; ties broken by `rng`. */
 function bestSynergyTarget(state: GameState, done: ReadonlySet<string>, current: string | null, rng: ReturnType<typeof createRng>) {
@@ -151,7 +151,7 @@ function sellCandidate(
  * Chases one grade 6 target at a time: summons everything, builds the highest-grade recipe the
  * target still lacks once holdings are counted, sells outside the tree for room, and keeps 60 coins for the final
  * combine once it owns a grade 5 of the tree. Never sells grade 6. With the grade 7 policy it chases the grade 7 from
- * round 40 until it holds one, combines it once the round lock lifts (clearing a block first), then keeps it on the
+ * round 30 until it holds one, combines it once the round lock lifts (clearing a block first), then keeps it on the
  * centre block.
  */
 export function targetBot(
