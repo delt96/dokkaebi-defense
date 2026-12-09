@@ -191,14 +191,15 @@ describe('grade 7 in whole games', () => {
   test('grade7 off plays exactly as before in six-seat matches', async () => {
     // The final match state in the hash carries the data, so the grade 7 stats the golden was taken with are pinned;
     // a grade7-off match never builds the grade 7, so its stats cannot change the play.
+    // Re-taken when the stage 3 yeoksin split reached main: with only main's logic files reverted the old values came back.
     const golden = structuredClone(hard);
     const big = golden.units.find(u => u.id === BIG)!;
     big.factor = 4.36;
     big.skills = [{ trigger: { kind: 'always' }, effects: [{ kind: 'splash', radius: 1.5, mult: 0.5 }] }];
-    expect(matchHash(golden, 1, 'target')).toBe('c79fc022');
+    expect(matchHash(golden, 1, 'target')).toBe('b88441d6');
     // vitest's worker RPC times out after a fixed 60 s; two matches in one synchronous block can pass that under load
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(matchHash(golden, 1, 'switch')).toBe('1291024a');
+    expect(matchHash(golden, 1, 'switch')).toBe('6b3e1c9c');
   }, 300_000);
 
   test('grade7Run gives a row per seat and the markdown has an off and an on line per bot', async () => {
