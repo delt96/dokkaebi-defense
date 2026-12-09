@@ -23,6 +23,7 @@ import { viewToGameState } from '../src/net/viewState';
 import type { RoomLike } from '../src/net/room';
 import { LaneScene } from '../src/LaneScene';
 import { laneToCanvas } from '../src/layout';
+import { PEEK_REFUSED_TEXT } from '../src/online/peek';
 
 class FakeRoom implements RoomLike {
   roomId = 'room-1';
@@ -292,6 +293,18 @@ describe('a grade 7 online (review focus 5): one 2x2 drawing, in the right place
     expect(lastTweenTo(tweens, live(own.id)[0]!)).toMatchObject(centre(8));
   });
 
+  test.each([[1, true], [2, false]])('watching %i: a tame note fades the enemy with that id -> %s', (watching, fades) => {
+    const { drv } = connect(watching);
+    const { scene, tweens } = sceneFor(drv);
+    const enemy = new EventEmitter();
+    Object.assign(enemy, { bar: undefined, destroy: vi.fn() });
+    Object.assign(scene['effects'], { add: vi.fn() });
+    scene['enemies'].set(7, enemy as never);
+    scene['handleEvents']([{ type: 'tame', enemyId: 7 } as GameEvent]);
+    expect(scene['enemies'].has(7)).toBe(!fades);
+    expect(tweens.add).toHaveBeenCalledTimes(fades ? 1 : 0);
+  });
+
   test('another lane: the other player moves the grade 7, then makes a second one', () => {
     const { match, full, room, drv, other } = connect(2);
     const { tweens, live, draw } = sceneFor(drv);
@@ -314,5 +327,64 @@ describe('a grade 7 online (review focus 5): one 2x2 drawing, in the right place
     expect(live(other.id)).toHaveLength(1);
     expect(live(second.id)).toHaveLength(1);
     expect(live(second.id)[0]).toMatchObject(centre(2));
+  });
+});
+
+describe('peeking: a living seat watching another lane', () => {
+  const d3 = withoutMarketLock(loadGameData('stage3'));
+  const names = { 1: '하나', 2: 'two' };
+
+  function connect(watching: number, spirit = false) {
+    const match = createMatch(d3, 3, [1, 2]);
+    const full = buildFull(match, 1, { watching, names, key: 'k1', n: 0 });
+    full.mine.lastSeq = 0;
+    if (spirit) full.rows = full.rows.map(r => (r.seat === 1 ? { ...r, status: 'spirit' as const } : r));
+    const room = new FakeRoom();
+    const net = new NetClient(room, full.dataVersion);
+    room.emit('full', full);
+    return { room, full, drv: new NetDriver(net, d3) };
+  }
+  const cmdTypes = (room: FakeRoom) => room.sent.filter(s => s.type === 'cmd').map(s => s.msg.type);
+
+  test('peeking: board commands are not sent, summon and buys are, and the own economy stays', () => {
+    const { room, full, drv } = connect(2);
+    expect(drv.readOnly).toBe(true);
+    expect(drv.peeking).toBe(true);
+    drv.queue({ type: 'sell', slot: 0 });
+    drv.queue({ type: 'move', from: 0, to: 1 });
+    drv.queue({ type: 'tame', enemyId: 1 });
+    expect(cmdTypes(room)).toHaveLength(0);
+    drv.queue({ type: 'summon' });
+    drv.queue({ type: 'upgrade', id: 'physical' });
+    expect(cmdTypes(room)).toEqual(['summon', 'upgrade']);
+    expect(drv.econ()).not.toBeNull();
+    expect(drv.state.tokens).toBe(full.mine.tokens - 1);
+  });
+
+  test('the own lane is not peeking', () => {
+    const { drv } = connect(1);
+    expect(drv.peeking).toBe(false);
+    expect(drv.readOnly).toBe(false);
+  });
+
+  test('a spirit watching another lane is not peeking and sends nothing but support', () => {
+    const { room, drv } = connect(2, true);
+    expect(drv.readOnly).toBe(true);
+    expect(drv.peeking).toBe(false);
+    drv.queue({ type: 'summon' });
+    drv.queue({ type: 'upgrade', id: 'physical' });
+    drv.queue({ type: 'sell', slot: 0 });
+    expect(cmdTypes(room)).toHaveLength(0);
+    expect(drv.econ()).toBeNull();
+  });
+
+  test('onPeekNotice passes the text and whether it was a refusal', () => {
+    const { room, drv } = connect(2);
+    const seen: [string, boolean][] = [];
+    drv.onPeekNotice((text, refused) => seen.push([text, refused]));
+    room.emit('notice', { kind: 'peekBack', reason: 'fallen', seat: 2 });
+    room.emit('notice', { kind: 'peekRefused' });
+    room.emit('notice', { kind: 'gamble', name: 'x', hit: 'y' });
+    expect(seen).toEqual([['2번 two 고개가 뚫려 돌아왔습니다', false], [PEEK_REFUSED_TEXT, true]]);
   });
 });

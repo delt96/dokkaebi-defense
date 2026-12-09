@@ -52,7 +52,7 @@ export function bindBattleAudio(driver: Driver, net?: NetClient): () => void {
           if (event.enemyId < 0) continue;
           boss = bosses.delete(event.enemyId);
           break;
-        case 'tame': bosses.delete(event.enemyId); break;
+        case 'tame': if (!driver.peeking) bosses.delete(event.enemyId); break;
         case 'combine': grade = grades.get(event.defId); break;
         case 'attack': {
           if (!mine) continue;
