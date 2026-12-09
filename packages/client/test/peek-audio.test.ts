@@ -12,13 +12,16 @@ import type { Driver } from '../src/driver';
 const data = loadGameData('stage3');
 const boss = data.enemies.find(e => e.boss)!.id;
 
-function driverFor(peeking: boolean) {
+function driverFor(peeking: boolean, readOnly = peeking) {
   const listeners: ((events: unknown[], rejected: unknown[]) => void)[] = [];
   const driver = {
-    state: { data, enemies: [], phase: 'round', round: 1 }, readOnly: peeking, peeking, laneEpoch: 0,
+    state: { data, enemies: [], phase: 'round', round: 1 }, readOnly, peeking, laneEpoch: 0,
     onEvents: (cb: never) => { listeners.push(cb); },
   } as unknown as Driver;
-  return { driver, emit: (events: unknown[]) => listeners.forEach(cb => cb(events, [])) };
+  return {
+    driver,
+    emit: (events: unknown[], rejected: unknown[] = []) => listeners.forEach(cb => cb(events, rejected)),
+  };
 }
 
 describe('battle audio while peeking', () => {
@@ -33,4 +36,14 @@ describe('battle audio while peeking', () => {
     emit([{ type: 'kill', enemyId: 5 }]);
     expect(played).toEqual([sound]);
   });
+
+  test.each([[false, false, true], [true, true, true], [false, true, false]])(
+    'peeking=%s readOnly=%s: a refused own command rings the error -> %s',
+    (peeking, readOnly, rings) => {
+      const { driver, emit } = driverFor(peeking, readOnly);
+      bindBattleAudio(driver);
+      emit([], [{ command: { type: 'summon' }, reason: 'noToken' }]);
+      expect(played.includes('error')).toBe(rings);
+    },
+  );
 });

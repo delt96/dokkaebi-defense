@@ -689,6 +689,13 @@ body.online #econ-bottom { top: 272px; height: 42px; }
 @keyframes slot-fade { from { opacity: 0; } }
 @keyframes cd-pulse { 0% { transform: scale(1); } 59% { transform: scale(1.15); } 100% { transform: scale(1); } }
 #stage.pillar-open #econ-top { left: 200px; width: 254px; }
+/* under the slot (#round-banner 26-68) and its row (#slot-row 68-82); the same blue as a spirit's watched row */
+#peek-band { position: absolute; left: 132px; top: 84px; width: 392px; height: 16px; z-index: 1; display: flex; justify-content: center; pointer-events: none; }
+#peek-band:empty { display: none; }
+#stage.pillar-open #peek-band { left: 200px; width: 254px; }
+.peek-band { display: flex; align-items: center; gap: 6px; max-width: 100%; height: 16px; padding: 0 2px 0 6px; pointer-events: auto; background: #1e2834f2; border: 1px solid #9bbdcf; color: #cfe6f2; font-size: 10px; line-height: 14px; white-space: nowrap; }
+.peek-band span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.peek-band button { flex: none; min-height: 12px; height: 12px; padding: 0 4px; font-size: 10px; line-height: 10px; color: #ffe08a; border-color: #ffe08a; }
 #stage.pillar-open .countdown { left: 327px; max-width: 254px; }
 /* one chip fills a 254px line, so three would need 61px of the 56; two to a line keeps four chips in two lines */
 #econ-bottom:has(> .q:nth-child(3)) > .q { max-width: calc(50% - 1px); }

@@ -7,7 +7,7 @@ import {
   arrivalModel, CAUSE_TEXT, fallenSeats, gateCountdown, gateDeadlineRound, returnedSeats, rightNotices, STAGE_NAME, supportCount, type GateCountdown,
 } from '../online/models';
 import { arrivalHtml, countdownHtml, renderRows, renderTop, type RowMarks } from '../online/panels';
-import { peekModel } from '../online/peek';
+import { PEEK_REFUSED_TEXT, peekBandHtml, peekBlocked, peekModel } from '../online/peek';
 import { menuHtml, spiritCardHtml, spiritModel, survivorsHtml, survivorsModel } from '../online/spirit';
 import type { LaneScene } from '../LaneScene';
 import { cellCorner, cellPx, CENTER_X, CENTER_Y, NOTICE_SPAN, type WinPlace } from '../layout';
@@ -104,11 +104,13 @@ export interface UiHooks { onEvents?: (events: GameEvent[]) => void; onRender?: 
 /** Settings window presses; the pressed choice keeps the focus after the redraw. */
 const SETTING_ACTIONS: ReadonlySet<string> = new Set(['setHelper', 'speed', 'setFx', 'setHelp', 'numKeysFold', 'numKeysReset']);
 
-/** Board and resource commands; blocked while the driver is read-only (spirit, or another lane on screen). */
-const GAME_ACTIONS: ReadonlySet<string> = new Set([
-  'summon', 'convert', 'combine', 'storageCombine', 'sell', 'upgrade', 'gambleCoins', 'gambleUnit', 'hunt', 'tame', 'jigeOpen', 'jigeSwap',
-  'store', 'storeAll', 'retrieve', 'sellStored', 'sellStack', 'buyItem', 'attachItem',
+/** The own economy's commands: a living player keeps them while peeking at another lane; a spirit has none. */
+const ECON_ACTIONS: ReadonlySet<string> = new Set(['summon', 'convert', 'upgrade', 'gambleCoins', 'gambleUnit', 'hunt', 'buyItem']);
+/** Commands on the board on screen; blocked while it is not the own living lane. */
+const BOARD_ACTIONS: ReadonlySet<string> = new Set([
+  'combine', 'storageCombine', 'sell', 'tame', 'jigeOpen', 'jigeSwap', 'store', 'storeAll', 'retrieve', 'sellStored', 'sellStack', 'attachItem',
 ]);
+const GAME_ACTIONS: ReadonlySet<string> = new Set([...ECON_ACTIONS, ...BOARD_ACTIONS]);
 const PRESS_MS = 120;
 /** The refusal box fades in for 120 ms, then shakes for 160 ms; it fades out over its last 80 ms (CSS .refusal). */
 const REFUSAL_MOTION_MS = 280;
@@ -132,6 +134,7 @@ export interface MountOpts { online?: boolean; view?: () => ClientView | null; d
 
 export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, opts: MountOpts = {}): { resetUi: () => void; afterEndScene: (cb: () => void) => void } {
   const online = opts.online === true;
+  const ownEcon = () => !driver.readOnly || driver.peeking === true;
   scene.selectedId = null;
   let displayedCard: ReturnType<typeof renderBottom> | null = null;
   let inspectedStack: string | null = null;
@@ -231,7 +234,8 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
   let itemMenuId: number | null = null;
   let reveal: Reveal | null = null;
   let shownReveal: RevealDisplay | null = null;
-  let revealEpoch = driver.laneEpoch;
+  // a lane switch takes the market cell mark off the board
+  let cellEpoch = driver.laneEpoch;
   // S on grade 3+ and T take a second press within 2 seconds
   const confirm = new PressConfirm();
   const sellArmed = (s: GameState, slot: number | null) => slot !== null && !!s.slots[slot] && confirm.armed(`sell:${s.slots[slot]!.id}`, performance.now());
@@ -324,7 +328,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
   driver.onBirthNotice?.((alert, mine) => (mine ? ownBirth(alert) : showBirth(alert, false)));
   const econ = (): EconMine | null => driver.econ?.() ?? null;
   const say = (text: string, ms = NOTICE_MS) => slotNote(text, ms);
-  for (const id of ['econ-top', 'econ-bottom', 'storage', 'tame-anchor', 'target-overlay']) {
+  for (const id of ['econ-top', 'econ-bottom', 'storage', 'tame-anchor', 'target-overlay', 'peek-band']) {
     if (document.getElementById(id)) continue;
     const node = document.createElement('div');
     node.id = id;
@@ -501,7 +505,8 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
 
   const act = (action: string, arg: string) => {
     if (driver.failed && action !== 'restart' && action !== 'home' && action !== 'portraitDismiss') return;
-    if (driver.readOnly && GAME_ACTIONS.has(action)) return;
+    if (driver.readOnly && BOARD_ACTIONS.has(action)) return;
+    if (!ownEcon() && ECON_ACTIONS.has(action)) return;
     // design ⑦: only a P pause says so; the dex pause takes the keys itself
     if (!online && userPaused && GAME_ACTIONS.has(action)) {
       refuse(PAUSED_TEXT, { type: COMMAND_OF[action] ?? action, arg });
@@ -614,7 +619,14 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
       case 'openSettings': modal = modal === 'settings' ? null : 'settings'; break;
       case 'support': opts.actions?.support(); break;
       case 'supportTo': opts.actions?.support(Number(arg)); break;
-      case 'watch': opts.actions?.watch(Number(arg)); break;
+      case 'watch': {
+        const seat = Number(arg);
+        const v = opts.view?.() ?? null;
+        if (v && seat === v.watching) break;
+        if (v && opts.data && seat !== v.me.seat && peekBlocked(v, opts.data)) { refuse(PEEK_REFUSED_TEXT); break; }
+        opts.actions?.watch(seat);
+        break;
+      }
       case 'openMenu': modal = 'menu'; break;
       case 'askRestart': modal = 'restartAsk'; break;
       case 'askHome': modal = 'homeAsk'; break;
@@ -793,7 +805,8 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
     if (!driver.readOnly) driver.queue({ type: 'helperOpened' });
   }
 
-  for (const id of ['top', 'left', 'right', 'bottom', 'modal', 'error', 'econ-top', 'econ-bottom', 'storage', 'tame-anchor', 'target-overlay', 'pause-cover']) onAction(el(id), act);
+  for (const id of ['top', 'left', 'right', 'bottom', 'modal', 'error', 'econ-top', 'econ-bottom', 'storage', 'tame-anchor', 'target-overlay', 'pause-cover', 'peek-band']) onAction(el(id), act);
+  driver.onPeekNotice?.((text, refused) => (refused ? refuse(text) : say(text, NOTE_MS)));
   // a press that reaches a locked box anyway (inert is not honoured everywhere) still buys nothing
   for (const side of SIDES) onAction(el(`win-${side}`), (a, g) => { if (!locked()) act(a, g); });
   /** The market or 강화 cell under a pointer and the item its button buys; a locked button takes no pointer, so the cell answers. */
@@ -805,7 +818,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
   }
   // capture: onAction buys on the plain pointerdown of the same press, so this has to run first and stop it
   rightBox.addEventListener('pointerdown', ev => {
-    if (ev.button !== 0 || !(ev.ctrlKey || ev.metaKey) || driver.readOnly || locked()) return;
+    if (ev.button !== 0 || !(ev.ctrlKey || ev.metaKey) || !ownEcon() || locked()) return;
     const asked = askedCell(ev.target);
     if (!asked) return;
     ev.preventDefault();
@@ -897,7 +910,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
       if (event.type === 'roundStart') {
         const wave = driver.state.data.waves.find(w => w.round === event.round);
         const boss = wave?.type === 'boss' && driver.state.data.enemies.find(e => e.id === wave.boss);
-        const reward = event.round > 1 && !driver.readOnly ? `${event.round - 1}라운드 종료 · +${driver.state.data.balance.coins.roundEnd}냥` : '';
+        const reward = event.round > 1 && ownEcon() ? `${event.round - 1}라운드 종료 · +${driver.state.data.balance.coins.roundEnd}냥` : '';
         const title = `${event.round}라운드${boss ? ' · 고개 보스: ' + boss.name : ''}`;
         const v = online && opts.data ? opts.view?.() ?? null : null;
         const deadline = !!v && event.round === gateDeadlineRound(v, opts.data!);
@@ -907,13 +920,9 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
         topSlot.push({ kind: 'banner', text: '보스를 잡았습니다\n남은 시간 동안 잡귀를 정리하세요', ms: BANNER_MS }, performance.now());
       }
     }
-    if (revealEpoch !== driver.laneEpoch) {
-      reveal = null;
-      revealEpoch = driver.laneEpoch;
-    }
     let drew = false;
     for (const event of events) {
-      if (!driver.readOnly && (event.type === 'gambleCoins' || event.type === 'gambleUnit')) {
+      if (ownEcon() && (event.type === 'gambleCoins' || event.type === 'gambleUnit')) {
         const now = performance.now();
         reveal = advanceReveal(reveal, now, driver.state.data, event);
         if (reveal?.phase === 'rolling') {
@@ -922,7 +931,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
         gameAudio.play('dice');
         drew = true;
       }
-      if (driver.readOnly) continue;
+      if (!ownEcon()) continue;
       const text = econNoteText(event, driver.state.data);
       if (text) say(text, NOTE_MS);
     }
@@ -1034,6 +1043,11 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
     if (modal === 'dex' && ev.code === 'KeyD') { act('closeModal', ''); return; }
     if (online && modal === 'settings' && ev.code === 'KeyQ' && !ev.shiftKey && driver.state.phase !== 'ended') { act('toggleHelper', ''); return; }
     if (modal || sceneRunning || driver.state.phase === 'ended') return;
+    if (ev.code === 'KeyH') {
+      const v = opts.view?.() ?? null;
+      if (driver.peeking && v) act('watch', String(v.me.seat));
+      return;
+    }
     // side-window keys do nothing under a lock (P pause too), so a paused board buys nothing
     const num = numKeyOfCode(ev.code);
     if (num !== null) {
@@ -1226,6 +1240,8 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
       s.data, targetId, driver.readOnly && view ? view.mine.units : s.slots, driver.readOnly && view ? view.mine.storage : s.storage, s,
     );
     setHtml(el('target-overlay'), target && s.phase !== 'ended' ? targetHtml(target, targetFolded) : '');
+    const peek = view && s.phase !== 'ended' ? peekModel(view) : null;
+    setHtml(el('peek-band'), view && peek ? peekBandHtml(peek, view.me.seat) : '');
     el('stage').classList.toggle('has-target', !!el('target-overlay').firstChild);
     const leftFocus = focusedIn(el('left'));
     // design ⑩: beside the board the helper is the left window and the six rows stay in view
@@ -1279,7 +1295,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
       if (now < coverUntil) rootData.endCover = '';
       else delete rootData.endCover;
     }
-    if (view && driver.readOnly) {
+    if (view && !ownEcon()) {
       const survivors = opts.data ? survivorsModel(view, opts.data, undefined, now) : null;
       const mark = focusedIn(el('right'));
       setHtml(el('right'), survivors ? survivorsHtml(survivors) : '');
@@ -1338,7 +1354,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
       noticeNarrow = narrow;
       scene.setNoticeSpan?.(narrow);
     }
-    for (const id of ['top', 'left', 'right', 'bottom', 'lane', 'econ-top', 'econ-bottom', 'storage', 'tame-anchor', 'target-overlay', 'pause-cover']) {
+    for (const id of ['top', 'left', 'right', 'bottom', 'lane', 'econ-top', 'econ-bottom', 'storage', 'tame-anchor', 'target-overlay', 'pause-cover', 'peek-band']) {
       el(id).inert = lockOpen || covered.includes(id);
     }
     const sideLock = locked();
@@ -1526,7 +1542,7 @@ ${dex.mine.join()}`;
     const folded = wins === 'inside' && !historyOpen;
     const oldBody = rightBox.querySelector<HTMLElement>('.econ-body');
     const bodyTop = oldBody?.scrollTop ?? 0;
-    setHtml(rightBox, shownMarket ? econPanelHtml(shownMarket, shownReveal, driver.readOnly, {
+    setHtml(rightBox, shownMarket ? econPanelHtml(shownMarket, shownReveal, !ownEcon(), {
       wins, bar: rightBarHtml(s, held, coinFx?.spot === 'win'), historyOpen, historyCount: gambleHistory.length, tab: marketTab, keys: numKeys,
     }) : section('right', right));
     const panel = marketPanel();
@@ -1592,13 +1608,15 @@ ${dex.mine.join()}`;
   function renderEcon(view: ClientView | null, selected: number | null): number {
     const s = driver.state;
     const e = s.phase === 'ended' ? null : econ();
-    const tame = e ? tameModel(e, s) : null;
+    // the chance names an enemy id on the own lane; another lane on screen reuses the same ids for its own enemies
+    const tame = e && !driver.readOnly ? tameModel(e, s) : null;
     setHtml(el('econ-top'), '');
     placeTame(tame);
     setHtml(el('econ-bottom'), e ? econBottomHtml(questChips(e, s, view)) : '');
-    if (driver.readOnly || revealEpoch !== driver.laneEpoch) {
-      reveal = null;
-      revealEpoch = driver.laneEpoch;
+    // A lane switch keeps the roll: gamble notes come from the own lane whatever lane is on screen, and a roll whose result never comes clears itself (advanceReveal).
+    if (!ownEcon()) reveal = null;
+    if (!ownEcon() || cellEpoch !== driver.laneEpoch) {
+      cellEpoch = driver.laneEpoch;
       marketCell?.remove();
     }
     const now = performance.now();

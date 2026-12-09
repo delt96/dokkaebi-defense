@@ -36,7 +36,7 @@ export function bindBattleAudio(driver: Driver, net?: NetClient): () => void {
   driver.onEvents((events, rejected) => {
     if (epoch !== driver.laneEpoch) reset();
     const mine = !driver.readOnly;
-    if (rejected.length && mine) gameAudio.play('error');
+    if (rejected.length && (mine || driver.peeking)) gameAudio.play('error');
     for (const event of events) {
       let grade: number | undefined;
       let boss = false;

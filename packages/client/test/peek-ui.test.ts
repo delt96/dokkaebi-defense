@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { buildFull, createMatch, type FullMsg } from '@dorandi/logic';
-import { placeUnitForTest, stepMatchUntil } from '@dorandi/logic/testing';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { buildFull, createMatch, loadGameData, roundStartTick, type FullMsg } from '@dorandi/logic';
+import { jumpToTick, placeUnitForTest, stepMatchUntil, withoutMarketLock } from '@dorandi/logic/testing';
 import { NetClient } from '../src/net/NetClient';
 import { NetDriver } from '../src/net/NetDriver';
 import { gameAudio } from '../src/audio/engine';
 import { watchSupport } from '../src/online/models';
+import { PEEK_REFUSED_TEXT } from '../src/online/peek';
 import { onlineActions } from '../src/online/spirit';
 import { mountUi } from '../src/ui/mount';
-import { FakeRoom, STAGE_HTML, data } from './fixtures/net';
+import { FakeRoom, STAGE_HTML, data, key, press } from './fixtures/net';
 
 class FakeScene {
   selectedId: number | null = null;
@@ -114,4 +115,176 @@ test('a selected unit on the peeked lane shows a view-only card', () => {
   expect($('#bottom')!.textContent).toContain('2번 two의 유닛 · 보기만 할 수 있습니다');
   expect($('#bottom [data-action]')).toBeNull();
   expect($('#bottom')!.textContent).not.toContain('공격');
+});
+
+describe('peeking on the battle screen (stage 3)', () => {
+  const d3 = withoutMarketLock(loadGameData('stage3'));
+  const names = { 1: '하나', 2: 'two', 3: '셋' };
+
+  /** Seat 1 at the start of round 3 with coins to spend; seat 2 has a sotlid at slot 0. */
+  function full3(watching: number, ownCount?: number): FullMsg {
+    const match = createMatch(d3, 5, [1, 2, 3]);
+    jumpToTick(match, roundStartTick(d3, 3) + 1);
+    placeUnitForTest(match.lanes[2]!, 'sotlid', 0);
+    match.lanes[1]!.coins = 500;
+    const full = buildFull(match, 1, { watching, names, key: 'k', n: 0 });
+    if (ownCount !== undefined) full.rows = full.rows.map(r => (r.seat === 1 ? { ...r, count: ownCount } : r));
+    return full;
+  }
+  function mount3(full: FullMsg) {
+    const room = new FakeRoom();
+    const net = new NetClient(room, full.dataVersion);
+    room.emit('full', full);
+    watchSupport(net, () => clock);
+    const driver = new NetDriver(net, d3, () => clock);
+    driver.update(16);
+    const scene = new FakeScene();
+    mountUi(driver, scene as never, {}, { online: true, view: () => net.view, data: d3, actions: onlineActions(net) });
+    const frame = (ms = 150): void => { clock += ms; driver.update(16); scene.onFrame?.(); };
+    frame();
+    return { room, net, driver, scene, frame };
+  }
+  const row = (seat: number) => $(`#left button.lane-row[data-arg="${seat}"]`);
+  const cmds = (room: FakeRoom) => room.sent.filter(s => s.type === 'cmd');
+  const watches = (room: FakeRoom) => room.sent.filter(s => s.type === 'watch');
+  /** A watch press from any button (the spirit list, the band), as the rows never offer the watched lane. */
+  const pressWatch = (seat: number) => {
+    const b = document.createElement('button');
+    b.dataset.action = 'watch';
+    b.dataset.arg = String(seat);
+    $('#left')!.append(b);
+    press(b);
+  };
+
+  test('pressing a row peeks; the band and H come back; H does nothing on the own lane', () => {
+    const { room, frame } = mount3(full3(1));
+    expect($('#peek-band')!.textContent).toBe('');
+    press(row(2));
+    expect(room.sent.at(-1)).toEqual({ type: 'watch', msg: { seat: 2 } });
+    room.emit('full', full3(2)); frame();
+    expect($('#peek-band')!.textContent).toContain('2번 two 고개 보는 중');
+    expect($('#peek-band [data-action="watch"]')!.textContent).toBe('내 고개로 H');
+    key('KeyH');
+    expect(room.sent.at(-1)).toEqual({ type: 'watch', msg: { seat: 1 } });
+    room.emit('full', full3(1)); frame();
+    const n = room.sent.length;
+    key('KeyH');
+    expect(room.sent.length).toBe(n);
+    expect($('#peek-band')!.textContent).toBe('');
+  });
+
+  test('the band button goes back to the own lane', () => {
+    const { room } = mount3(full3(2));
+    press($('#peek-band [data-action="watch"]'));
+    expect(room.sent.at(-1)).toEqual({ type: 'watch', msg: { seat: 1 } });
+  });
+
+  test('a press on the lane already watched sends nothing', () => {
+    const { room } = mount3(full3(2));
+    pressWatch(2);
+    expect(watches(room)).toHaveLength(0);
+    pressWatch(3);
+    expect(watches(room)).toEqual([{ type: 'watch', msg: { seat: 3 } }]);
+  });
+
+  test('H works with the market window open', () => {
+    const { room } = mount3(full3(2));
+    key('KeyB');
+    expect($('#win-right .econ-panel')).not.toBeNull();
+    key('KeyH');
+    expect(room.sent.at(-1)).toEqual({ type: 'watch', msg: { seat: 1 } });
+  });
+
+  test('while peeking the right panel stays mine: Space summons, E opens 강화, the market buys', () => {
+    const { room } = mount3(full3(2));
+    expect($('#right [data-action="summon"]')).not.toBeNull();
+    expect($('#right .sv-watch')).toBeNull();
+    key('Space');
+    expect(room.cmds('summon')).toHaveLength(1);
+    key('KeyE');
+    expect($('#win-right .upgrades')).not.toBeNull();
+    press($('#win-right [data-action="upgrade"]'));
+    expect(room.cmds('upgrade')).toHaveLength(1);
+    key('KeyB');
+    const panel = $('#win-right .econ-panel')!;
+    expect(panel.textContent).not.toContain('관전 중에는 살 수 없어요');
+    const stake = panel.querySelector<HTMLButtonElement>('[data-action="gambleCoins"]')!;
+    expect(stake.disabled).toBe(false);
+    press(stake);
+    expect(room.cmds('gambleCoins')).toHaveLength(1);
+  });
+
+  test('board keys send nothing while peeking', () => {
+    const { room, net, scene, frame } = mount3(full3(2));
+    scene.selectedId = net.view!.lane.units.find(u => u)!.id;
+    frame();
+    expect($('#bottom')!.textContent).toContain('2번 two의 유닛');
+    for (const code of ['KeyS', 'Delete', 'KeyZ', 'KeyX', 'KeyC', 'KeyM', 'KeyR', 'KeyT', 'KeyA', 'KeyG', 'Tab']) { key(code); frame(); }
+    expect(cmds(room)).toHaveLength(0);
+    expect($('#storage')!.innerHTML).toBe('');
+  });
+
+  test('a blocked row is refused on the spot and nothing is sent', () => {
+    const { room, frame } = mount3(full3(1, d3.coop!.danger));
+    vi.mocked(gameAudio.play).mockClear();
+    press(row(2));
+    frame(0);
+    expect(watches(room)).toHaveLength(0);
+    expect($('#slot-say')!.textContent).toBe(PEEK_REFUSED_TEXT);
+    expect(gameAudio.play).toHaveBeenCalledWith('error');
+  });
+
+  test('a blocked player can still go back to the own lane', () => {
+    const { room } = mount3(full3(2, d3.coop!.danger));
+    key('KeyH');
+    expect(room.sent.at(-1)).toEqual({ type: 'watch', msg: { seat: 1 } });
+  });
+
+  test('a peekBack notice shows its reason; a peekRefused notice is a refusal', () => {
+    const { room, frame } = mount3(full3(2));
+    room.emit('notice', { kind: 'peekBack', reason: 'danger', seat: 2 });
+    frame();
+    expect(document.body.textContent).toContain('내 고개 잡귀가 많아 돌아왔습니다');
+    vi.mocked(gameAudio.play).mockClear();
+    room.emit('notice', { kind: 'peekRefused' });
+    frame(0);
+    expect($('#slot-say')!.textContent).toBe(PEEK_REFUSED_TEXT);
+    expect(gameAudio.play).toHaveBeenCalledWith('error');
+  });
+
+  test('the own tame chance never puts a T button on the peeked lane (enemy ids repeat across lanes)', () => {
+    const match = createMatch(d3, 5, [1, 2, 3]);
+    stepMatchUntil(match, 700);
+    const full = buildFull(match, 1, { watching: 2, names, key: 'k', n: 0 });
+    const enemy = full.lane.enemies[0]!;
+    full.mine.econ!.tame = [{
+      enemyId: enemy.id, defId: enemy.defId, unit: 'sotlid', cost: { coins: 1 }, needs: null, chance: 0.5, readyTick: 0, deadlineTick: 1e9, why: null,
+    }];
+    mount3(full);
+    expect($('#tame-anchor')!.innerHTML).toBe('');
+  });
+
+  const gambleNote = { t: 'note', ev: { type: 'gambleCoins', stake: 10, multiplier: 2, payout: 20 } };
+
+  test('my own gamble rolls while peeking', () => {
+    const { room, net, frame } = mount3(full3(2));
+    key('KeyB');
+    const view = net.view!;
+    room.emit('lane', { n: view.n, seat: 2, batches: [{ tick: view.lane.tick + 1, events: [gambleNote] }] });
+    frame();
+    expect(gameAudio.play).toHaveBeenCalledWith('dice');
+    expect($('#win-right .gamble-reveal.rolling')).not.toBeNull();
+  });
+
+  test('a roll keeps going across a switch to another lane', () => {
+    const { room, net, frame } = mount3(full3(1));
+    key('KeyB');
+    const view = net.view!;
+    room.emit('lane', { n: view.n, seat: 1, batches: [{ tick: view.lane.tick + 1, events: [gambleNote] }] });
+    frame();
+    expect($('#win-right .gamble-reveal.rolling')).not.toBeNull();
+    room.emit('full', full3(2));
+    frame();
+    expect($('#win-right .gamble-reveal.rolling')).not.toBeNull();
+  });
 });
