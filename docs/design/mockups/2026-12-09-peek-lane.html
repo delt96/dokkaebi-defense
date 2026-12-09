@@ -1,0 +1,163 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>남의 고개 엿보기 목업</title>
+<style>
+  body { background: #140f17; color: #e8dfe9; font-family: sans-serif; padding: 24px; }
+  h2 { margin: 0 0 6px; }
+  h3.cap { margin: 28px 0 8px; }
+  .sub { color: #b8aabb; margin: 0 0 8px; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .stage { position: relative; width: 640px; height: 360px; background: #17121f; zoom: 1.5; font-size: 10px; flex: none; }
+  .stage * { box-sizing: border-box; }
+  .top { position: absolute; left: 0; top: 0; width: 640px; height: 24px; padding: 1px 70px 0 8px; box-shadow: inset 0 -1px #3a3248; }
+  .top .l { height: 11px; line-height: 11px; white-space: nowrap; }
+  .top .l b { color: #ffe08a; }
+  .top .menu { position: absolute; right: 6px; top: 1px; height: 22px; line-height: 20px; border: 1px solid #4a3e5a; padding: 0 8px; }
+  .left { position: absolute; left: 0; top: 24px; width: 128px; height: 292px; border-right: 1px solid #3a3248; }
+  .left .t { height: 28px; line-height: 28px; padding-left: 8px; color: #b8aabb; }
+  .lr { position: relative; height: 44px; padding: 5px 8px; border-left: 3px solid #3a3248; border-bottom: 1px solid #241d2c; }
+  .lr .c { float: right; font-weight: 700; color: #e8dfe9; }
+  .lr .s { display: block; margin-top: 6px; color: #9a90a8; }
+  .lr.me { border-left-color: #ffe08a; }
+  .lr.me .self { color: #1d1620; background: #ffe08a; border-radius: 2px; padding: 0 3px; margin-left: 3px; font-size: 9px; }
+  .lr.danger .c { color: #ff6b5a; } .lr.danger { background: #3a1d22; }
+  .lr.click { cursor: pointer; }
+  .lr.click:hover { background: #2a2232; }
+  .lr.watching { background: #302837; box-shadow: inset 3px 0 #9bbdcf; }
+  .lr.spirit, .lr.spirit .c { color: #6b6470; }
+  .center { position: absolute; left: 128px; top: 24px; width: 400px; height: 292px; }
+  .path { position: absolute; left: 72px; top: 52px; width: 256px; height: 192px; background: #1d1826; border-radius: 6px; }
+  .grid { position: absolute; left: 104px; top: 84px; width: 192px; height: 128px; display: grid; grid-template-columns: repeat(6, 32px); grid-template-rows: repeat(4, 32px); background: #120e19; }
+  .grid div { margin: 1px; background: #2b2537; border: 1px solid #3a3248; font-size: 9px; color: #e8dfe9; display: flex; align-items: center; justify-content: center; }
+  .g6 { background: #4a3f12 !important; border-color: #ffe35a !important; }
+  .g5 { background: #4a1d18 !important; border-color: #ff4a3a !important; }
+  .g4 { background: #4a3218 !important; border-color: #ffb347 !important; }
+  .mob { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #6c5290; }
+  .jang { position: absolute; left: 317px; top: 203px; width: 8px; height: 22px; background: #5a3a1e; border: 1px solid #2a1a0e; }
+  .right { position: absolute; left: 528px; top: 24px; width: 112px; height: 292px; border-left: 1px solid #3a3248; padding: 6px; }
+  .btn { border: 1px solid #4a3e5a; background: #2a2236; border-radius: 2px; text-align: center; line-height: 20px; min-height: 22px; margin-bottom: 4px; }
+  .btn.big { background: #3a2a1a; border-color: #ffe08a; color: #ffe08a; font-size: 13px; font-weight: 700; line-height: 32px; }
+  .res { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; } .res span { color: #ffe08a; }
+  .bottom { position: absolute; left: 0; top: 316px; width: 640px; height: 44px; border-top: 1px solid #3a3248; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+  .new { outline: 2px dashed #e8a33d; outline-offset: 1px; }
+  .banner { position: absolute; left: 50%; transform: translateX(-50%); top: 6px; white-space: nowrap; background: rgba(30,40,52,.95); color: #cfe6f2; border: 1px solid #9bbdcf; padding: 3px 8px; border-radius: 3px; display: flex; gap: 8px; align-items: center; z-index: 5; }
+  .banner .home { background: #2a2236; border: 1px solid #ffe08a; color: #ffe08a; padding: 0 6px; border-radius: 2px; }
+  .toast { position: absolute; left: 50%; transform: translateX(-50%); top: 6px; white-space: nowrap; background: rgba(58,29,34,.96); color: #ffb3a8; border: 1px solid #ff6b5a; padding: 3px 10px; border-radius: 3px; z-index: 5; }
+  .eye { color: #9bbdcf; font-size: 9px; margin-left: 4px; }
+  .num { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #e8a33d; color: #1d1620; font-weight: 700; font-size: 10px; display: flex; align-items: center; justify-content: center; z-index: 9; box-shadow: 0 0 0 1px #1d1620; }
+  .num.old { background: #6b6470; color: #fff; }
+  .notes { margin-top: 14px; display: grid; grid-template-columns: 34px 1fr; gap: 8px 6px; max-width: 1000px; font-size: 14px; line-height: 1.55; }
+  .notes .n { width: 26px; height: 26px; border-radius: 50%; background: #e8a33d; color: #1d1620; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .notes .n.old { background: #6b6470; color: #fff; }
+  .rules { max-width: 1000px; font-size: 14px; line-height: 1.65; }
+  .rules td, .rules th { border-bottom: 1px solid #3a3248; padding: 4px 10px; text-align: left; vertical-align: top; }
+  .tag { display: inline-block; font-size: 12px; padding: 0 6px; border-radius: 3px; background: #4a2a1a; color: #ffe08a; }
+</style></head><body>
+
+<h2>남의 고개 엿보기 (방식 B): 이 배치로 진행하려 합니다</h2>
+<p class="sub">와이어프레임입니다. 온라인 전투 화면 640×360을 1.5배로 그렸습니다. <b style="color:#e8a33d">주황 점선·주황 번호 = 새로 생기거나 바뀌는 요소</b>, 회색 번호 = 지금 있는 요소.</p>
+
+<h3 class="cap">A. 평소: 내 고개를 보는 중 (1번 철수 = 나)</h3>
+<div class="row">
+<div class="stage">
+  <div class="top"><div class="l">27라운드 · 남은 18초 · 내 고개 잡귀 <b>21</b></div><div class="l" style="color:#9a90a8">역신(셋째 탈) 35라운드 · 서낭당 1/3밤</div><div class="menu">메뉴</div></div>
+  <div class="left">
+    <div class="t">고개 현황</div>
+    <div class="lr me">1 철수<span class="self">나</span><span class="c">21</span><span class="s">살아 있음</span></div>
+    <div class="lr click new">2 민수<span class="c">33</span><span class="s">살아 있음</span></div>
+    <div class="lr click new">3 영희<span class="c">12</span><span class="s">★ 김서방</span></div>
+    <div class="lr click new">4 지훈<span class="c">40</span><span class="s">살아 있음</span></div>
+    <div class="lr spirit">5 수아<span class="c">넋</span><span class="s">19라운드 탈락</span></div>
+    <div class="lr click new">6 도윤<span class="c">28</span><span class="s">살아 있음</span></div>
+  </div>
+  <div class="center">
+    <div class="path"></div>
+    <div class="grid"><div class="g4">4</div><div class="g5">5</div><div>3</div><div class="g4">4</div><div></div><div>2</div><div>3</div><div class="g5">5</div><div class="g4">4</div><div></div><div>1</div><div>2</div><div class="g4">4</div><div>3</div><div></div><div>2</div><div>1</div><div></div><div>1</div><div>2</div><div>3</div><div></div><div></div><div>1</div></div>
+    <div class="mob" style="left:90px;top:70px"></div><div class="mob" style="left:150px;top:62px"></div><div class="mob" style="left:300px;top:120px"></div><div class="mob" style="left:240px;top:226px"></div>
+    <div class="jang"></div>
+  </div>
+  <div class="right"><div class="res">엽전 <span>184</span></div><div class="res">묵 <span>3</span></div><div class="btn big">뚝딱 · 2</div><div class="btn">강화 E</div><div class="btn">장터 B</div><div class="btn">의뢰 J</div></div>
+  <div class="bottom" style="color:#9a90a8">유닛을 누르면 정보가 나옵니다</div>
+  <div class="num" style="left:112px;top:64px">1</div>
+</div>
+</div>
+
+<h3 class="cap">B. 3번 영희 고개를 엿보는 중</h3>
+<div class="row">
+<div class="stage">
+  <div class="top"><div class="l">27라운드 · 남은 15초 · 내 고개 잡귀 <b>23</b></div><div class="l" style="color:#9a90a8">역신(셋째 탈) 35라운드 · 서낭당 1/3밤</div><div class="menu">메뉴</div></div>
+  <div class="left">
+    <div class="t">고개 현황</div>
+    <div class="lr me">1 철수<span class="self">나</span><span class="c">23</span><span class="s">살아 있음</span></div>
+    <div class="lr click">2 민수<span class="c">33</span><span class="s">살아 있음</span></div>
+    <div class="lr click watching new">3 영희<span class="c">12</span><span class="s">보는 중</span></div>
+    <div class="lr click">4 지훈<span class="c">40</span><span class="s">살아 있음</span></div>
+    <div class="lr spirit">5 수아<span class="c">넋</span><span class="s">19라운드 탈락</span></div>
+    <div class="lr click">6 도윤<span class="c">28</span><span class="s">살아 있음</span></div>
+  </div>
+  <div class="center">
+    <div class="banner new">3번 영희 고개 보는 중 <span class="home">내 고개로 H</span></div>
+    <div class="path"></div>
+    <div class="grid"><div class="g6">6</div><div class="g5">5</div><div class="g5">5</div><div class="g6">6</div><div class="g4">4</div><div class="g5">5</div><div class="g4">4</div><div class="g6" style="outline:2px solid #f5d742">김서방</div><div class="g5">5</div><div class="g4">4</div><div class="g5">5</div><div>3</div><div class="g4">4</div><div class="g5">5</div><div>3</div><div class="g4">4</div><div></div><div>2</div><div>3</div><div class="g4">4</div><div></div><div>2</div><div></div><div></div></div>
+    <div class="mob" style="left:96px;top:66px"></div><div class="mob" style="left:300px;top:150px"></div>
+    <div class="jang"></div>
+  </div>
+  <div class="right"><div class="res">엽전 <span>184</span></div><div class="res">묵 <span>3</span></div><div class="btn big">뚝딱 · 2</div><div class="btn">강화 E</div><div class="btn">장터 B</div><div class="btn">의뢰 J</div></div>
+  <div class="bottom new"><b style="color:#ffe35a">김서방</b> <span style="color:#9a90a8">6등급 · 물딜 · 3번 영희의 유닛 · 보기만 할 수 있습니다</span></div>
+  <div class="num old" style="left:4px;top:2px">2</div>
+  <div class="num" style="left:112px;top:156px">3</div>
+  <div class="num" style="left:262px;top:28px">4</div>
+  <div class="num" style="left:316px;top:120px">5</div>
+  <div class="num" style="left:520px;top:30px">6</div>
+  <div class="num" style="left:2px;top:322px">7</div>
+</div>
+</div>
+
+<h3 class="cap">C. 내 고개 잡귀가 많아져 저절로 돌아옴</h3>
+<div class="row">
+<div class="stage">
+  <div class="top"><div class="l">27라운드 · 남은 9초 · 내 고개 잡귀 <b style="color:#ff6b5a">49</b></div><div class="l" style="color:#9a90a8">역신(셋째 탈) 35라운드 · 서낭당 1/3밤</div><div class="menu">메뉴</div></div>
+  <div class="left">
+    <div class="t">고개 현황</div>
+    <div class="lr me danger">1 철수<span class="self">나</span><span class="c">49</span><span class="s">위험</span></div>
+    <div class="lr click">2 민수<span class="c">33</span><span class="s">살아 있음</span></div>
+    <div class="lr click">3 영희<span class="c">12</span><span class="s">살아 있음</span></div>
+    <div class="lr click">4 지훈<span class="c">40</span><span class="s">살아 있음</span></div>
+    <div class="lr spirit">5 수아<span class="c">넋</span><span class="s">19라운드 탈락</span></div>
+    <div class="lr click">6 도윤<span class="c">28</span><span class="s">살아 있음</span></div>
+  </div>
+  <div class="center">
+    <div class="toast new">내 고개 잡귀가 많아 돌아왔습니다</div>
+    <div class="path"></div>
+    <div class="grid"><div class="g4">4</div><div class="g5">5</div><div>3</div><div class="g4">4</div><div></div><div>2</div><div>3</div><div class="g5">5</div><div class="g4">4</div><div></div><div>1</div><div>2</div><div class="g4">4</div><div>3</div><div></div><div>2</div><div>1</div><div></div><div>1</div><div>2</div><div>3</div><div></div><div></div><div>1</div></div>
+    <div class="mob" style="left:80px;top:60px"></div><div class="mob" style="left:96px;top:60px"></div><div class="mob" style="left:112px;top:58px"></div><div class="mob" style="left:200px;top:56px"></div><div class="mob" style="left:300px;top:100px"></div><div class="mob" style="left:300px;top:160px"></div><div class="mob" style="left:250px;top:230px"></div><div class="mob" style="left:150px;top:232px"></div>
+    <div class="jang"></div>
+  </div>
+  <div class="right"><div class="res">엽전 <span>184</span></div><div class="res">묵 <span>3</span></div><div class="btn big">뚝딱 · 2</div><div class="btn">강화 E</div><div class="btn">장터 B</div><div class="btn">의뢰 J</div></div>
+  <div class="bottom" style="color:#9a90a8">유닛을 누르면 정보가 나옵니다</div>
+  <div class="num" style="left:262px;top:28px">8</div>
+</div>
+
+</div>
+
+<h3 class="cap">번호 설명</h3>
+<div class="notes">
+  <div class="n">1</div><div>살아 있는 사람도 <b>남의 줄을 누를 수 있습니다</b>. 지금은 넋만 누를 수 있습니다. 넋이 된 줄과 내 줄은 누를 수 없습니다(내 줄은 B에서 돌아오는 데 씁니다).</div>
+  <div class="n old">2</div><div>내 줄과 위쪽 줄의 "내 고개 잡귀 N"은 지금처럼 계속 보여서, 엿보는 동안에도 내 고개 숫자가 보입니다.</div>
+  <div class="n">3</div><div>보는 줄에 넋 관전과 같은 파란 띠와 "보는 중". 다른 줄을 누르면 그 고개로 바로 넘어가고, <b>내 줄을 다시 누르면 돌아옵니다</b>.</div>
+  <div class="n">4</div><div>판 위쪽에 "N번 ○○ 고개 보는 중 · 내 고개로 H" 띠. 버튼이나 <b>H</b>(지금 아무 데도 안 쓰는 키)로 돌아옵니다. 어느 창이 열려 있어도 H는 같은 일을 합니다.</div>
+  <div class="n">5</div><div>그 사람의 진영, 잡귀, 역신, 장승 게이지가 보입니다. 넋 관전과 같은 화면입니다. 남의 보관함과 엽전은 보이지 않습니다(지금도 보내지 않음).</div>
+  <div class="n">6</div><div>오른쪽 칸은 <b>계속 내 것</b>입니다. 뚝딱(Space), 강화, 장터, 의뢰는 엿보는 중에도 평소처럼 씁니다. 키는 어디서나 같은 뜻이라는 규칙을 지키기 위해서입니다. 뚝딱으로 나온 유닛은 내 진영에 들어갑니다(돌아오면 보임).</div>
+  <div class="n">7</div><div>남의 유닛을 누르면 아래 칸에 그 유닛 정보가 뜹니다. 보기만 할 수 있고, 팔기·조합·옮기기는 없습니다. "저 사람 뭘로 짰지"를 볼 수 있게 하는 부분입니다.</div>
+  <div class="n">8</div><div>아래 표의 일이 생기면 <b>저절로 내 고개로 돌아오고</b>, 왜 돌아왔는지 짧게 알립니다.</div>
+</div>
+
+<h3 class="cap">저절로 돌아오는 때 (제안)</h3>
+<table class="rules">
+  <tr><th>일</th><th>알림</th></tr>
+  <tr><td>내 고개 잡귀가 48마리 이상 (왼쪽 줄이 "주의"로 바뀌는 기준, coop.json <code>danger</code>)</td><td>내 고개 잡귀가 많아 돌아왔습니다</td></tr>
+  <tr><td>내 고개에 고개 보스가 나옴 (10라운드마다)</td><td>내 고개에 보스가 나와 돌아왔습니다</td></tr>
+  <tr><td>역신이 내 고개에 들어옴, 또는 갈라져 모든 고개에 들어옴</td><td>역신이 내 고개에 들어와 돌아왔습니다</td></tr>
+  <tr><td>보던 고개가 뚫림</td><td>3번 영희 고개가 뚫려 돌아왔습니다</td></tr>
+</table>
+<p class="rules" style="color:#b8aabb">잡귀가 48마리 이상인 동안에는 남의 줄을 눌러도 넘어가지 않고 "내 고개 잡귀가 많아 볼 수 없습니다"라고 알립니다. 시간 제한은 두지 않습니다. 위 네 가지로 위험한 때는 다 걸리고, 그 밖에는 원하는 만큼 구경해도 됩니다. 넋의 관전은 지금 그대로입니다.</p>
+
+</body></html>

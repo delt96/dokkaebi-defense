@@ -69,7 +69,10 @@ export type MatchStage = 'stage2' | 'stage3';
 export const MATCH_STAGES: readonly MatchStage[] = ['stage2', 'stage3'];
 /** `stage` is left out by older servers; a missing value means 'stage2'. */
 export interface LobbyMsg { roomId: string; you: number; hostSeat: number | null; seats: { seat: number; name: string; ready: boolean }[]; stage?: MatchStage; difficulty?: Difficulty }
+export type PeekBackReason = 'danger' | 'boss' | 'yeoksin' | 'fallen';
+// peekBack.seat is the lane the player was watching just before being sent back.
 export type NoticeMsg =
+  | { kind: 'peekBack'; reason: PeekBackReason; seat: number } | { kind: 'peekRefused' }
   | { kind: 'replaced' } | { kind: 'rematch'; roomId: string; hostToken?: string }
   | { kind: 'gamble'; name: string; hit: string }
   | { kind: 'birth'; seat: number; name: string; defId: string; unitId: number; via: BirthVia; firstSix: boolean }
