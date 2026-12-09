@@ -214,6 +214,8 @@ describe('격파 rows', () => {
     step(s, [{ type: 'hunt', enemy: first!.enemy }]);
     s.tick += 200;
     expect(questChips(econOf(s), s, null)).toContainEqual({ title: '쇠밥짐승 1단계', quest: 'hunts', text: `${hunts.seconds - 10}초 남음 · 체력 100%`, tone: 'hot' });
+    // peeking: another lane is on screen, so no lookup of the own enemy and no health
+    expect(questChips(econOf(s), { ...s, enemies: [] }, null, false)).toContainEqual({ title: '쇠밥짐승 1단계', quest: 'hunts', text: `${hunts.seconds - 10}초 남음`, tone: 'hot' });
     expect(noteText({ type: 'hunt', enemy: first!.enemy, level: 2, outcome: 'won', coins: 20, buckwheat: 1 }, d3)).toBe('쇠밥짐승 2단계 격파 · 묵 +1 · +20냥');
     expect(noteText({ type: 'hunt', enemy: third!.enemy, level: 1, outcome: 'fled', coins: 0, buckwheat: 0 }, d3)).toBe('야광귀 1단계가 달아났습니다');
   });

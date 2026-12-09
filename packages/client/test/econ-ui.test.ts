@@ -87,6 +87,9 @@ describe('quest tracker text', () => {
     const foe = spawnEnemyForTest(r, ss.enemy, 3);
     r.econ!.events.push({ id: foe.id, kind: 'ssireum', spawnTick: r.tick - 240, grown: false });
     expect(questChips(econOf(r), r, null)[0]).toMatchObject({ title: '도깨비 씨름', text: `샅바가 풀리기까지 ${ss.seconds - 12}초 · 체력 100%` });
+    // peeking: the lane on screen is another one, so the chips stay without its enemies' health
+    expect(questChips(econOf(r), { ...r, enemies: [] }, null, false)[0]).toMatchObject({ title: '도깨비 씨름', text: `샅바가 풀리기까지 ${ss.seconds - 12}초` });
+    expect(questChips(econOf(s), { ...s, enemies: [] }, null, false)[0]!.text).toBe('커졌음 · 라운드 끝에 도주');
     const team = eco.team!;
     const q = lane(team.fromRound);
     const v = view(1, [{ seat: 1, name: '가', count: 10 }, { seat: 2, name: '나', count: 4 }, { seat: 3, name: '다', alive: false }]);

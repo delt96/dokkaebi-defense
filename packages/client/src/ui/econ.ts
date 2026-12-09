@@ -468,8 +468,12 @@ export function questListHtml(rows: QuestRow[], focus: QuestId | 'hunts' | null,
 
 export interface Chip { title: string; text: string; tone?: 'hot' | 'done'; quest?: QuestId | 'hunts'; action?: { name: string; arg: string; label: string; disabled?: boolean } }
 
-/** Compact lines for the tracker under the lane: general quests, event enemies with time left, the open story request. */
-export function questChips(econ: EconMine, state: GameState, view: ClientView | null): Chip[] {
+/**
+ * Compact lines for the tracker under the lane: general quests, event enemies with time left, the open story request.
+ * `ownLane` false: the state shows another lane (peeking), whose enemies reuse the own lane's ids, so the chips
+ * are kept without looking their enemies up and without health.
+ */
+export function questChips(econ: EconMine, state: GameState, view: ClientView | null, ownLane = true): Chip[] {
   const data = state.data;
   const eco = data.economy;
   if (!eco) return [];
@@ -477,13 +481,14 @@ export function questChips(econ: EconMine, state: GameState, view: ClientView | 
   const round = state.round;
   const inRound = state.phase === 'round';
   const enemy = (id: number | null) => (id === null ? undefined : state.enemies.find(e => e.id === id && e.hp > 0));
+  const present = (id: number) => !ownLane || !!enemy(id);
   const hpText = (id: number) => {
-    const e = enemy(id);
+    const e = ownLane ? enemy(id) : undefined;
     return e ? ` · 체력 ${Math.max(1, Math.ceil((e.hp / e.maxHp) * 100))}%` : '';
   };
 
   for (const h of econ.hunts ?? []) {
-    if (h.enemyId === null || !enemy(h.enemyId)) continue;
+    if (h.enemyId === null || !present(h.enemyId)) continue;
     out.push({
       title: `${nameOf(data, h.enemy)} ${h.level}단계`, quest: 'hunts',
       text: `${secondsOf(data, h.deadlineTick - state.tick)}초 남음${hpText(h.enemyId)}`, tone: 'hot',
@@ -503,7 +508,7 @@ export function questChips(econ: EconMine, state: GameState, view: ClientView | 
   }
 
   for (const rec of econ.events) {
-    if (!enemy(rec.id)) continue;
+    if (!present(rec.id)) continue;
     if (rec.kind === 'ssireum' && eco.ssireum) {
       const left = rec.spawnTick + toTicks(eco.ssireum.seconds) - state.tick;
       out.push({ title: '도깨비 씨름', quest: 'ssireum', text: `샅바가 풀리기까지 ${secondsOf(data, left)}초${hpText(rec.id)}`, tone: 'hot' });

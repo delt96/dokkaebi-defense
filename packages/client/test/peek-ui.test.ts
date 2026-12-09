@@ -21,7 +21,7 @@ class FakeScene {
   onToast?: (text: string, color: number) => void;
   onSelect(): void {}
   onEvents(): void {}
-  showGambleResult(): void {}
+  showGambleResult(_tier?: string, _text?: string, _unitId?: number): void {}
   showGambleNotice(): void {}
   showBirth = vi.fn();
   hideBirth = vi.fn();
@@ -262,6 +262,53 @@ describe('peeking on the battle screen (stage 3)', () => {
     }];
     mount3(full);
     expect($('#tame-anchor')!.innerHTML).toBe('');
+  });
+
+  test('a hunt chip stays while peeking, without health, though its enemy id is not on the lane on screen', () => {
+    const full = full3(2);
+    const target = d3.economy!.hunts!.targets[0]!;
+    full.mine.econ!.hunts = [{
+      enemy: target.enemy, fromRound: 1, level: 1, best: 0, hp: 100, fee: 10, reward: { coins: 10, buckwheat: 0 },
+      enemyId: 9999, deadlineTick: full.clock.tick + 400, readyTick: 0, last: null, why: null,
+    }];
+    mount3(full);
+    const chip = $('#econ-bottom')!.textContent!;
+    expect(chip).toContain('초 남음');
+    expect(chip).not.toContain('체력');
+  });
+
+  /** Every open cell of the board filled with a sotlid (ids from 900). */
+  const fillBoard = (b: { units: ({ id: number; defId: string } | null)[]; open: boolean[] }) => {
+    b.units = b.units.map((u, i) => (b.open[i] ? u ?? { id: 900 + i, defId: 'sotlid' } : u));
+  };
+
+  test('the summon button follows the own board while peeking, not the watched one', () => {
+    const fullPeeked = full3(2);
+    fullPeeked.mine.tokens = 3;
+    fillBoard(fullPeeked.lane);
+    mount3(fullPeeked);
+    expect($('#right [data-action="summon"]')!.hasAttribute('disabled')).toBe(false);
+    expect($('#right .need-slot')).toBeNull();
+    document.body.innerHTML = STAGE_HTML;
+    const fullMine = full3(2);
+    fullMine.mine.tokens = 3;
+    fillBoard(fullMine.mine);
+    mount3(fullMine);
+    expect($('#right [data-action="summon"]')!.hasAttribute('disabled')).toBe(true);
+    expect($('#right .need-slot')!.textContent).toBe('빈칸 필요');
+  });
+
+  test.each([[2, false], [1, true]])('watching %i: a drawn unit is marked on the board -> %s', (watching, marked) => {
+    const full = full3(watching);
+    const unitId = full.lane.units.find(u => u)?.id ?? 77;
+    const { room, net, scene, frame } = mount3(full);
+    const shown = vi.spyOn(scene, 'showGambleResult');
+    const view = net.view!;
+    const ev = { type: 'gambleUnit', table: 'small', buckwheatCost: 1, consolation: 0, jige: false, result: 1, defId: 'sotlid', unitId };
+    room.emit('lane', { n: view.n, seat: watching, batches: [{ tick: view.lane.tick + 1, events: [{ t: 'note', ev }] }] });
+    for (let i = 0; i < 12; i++) frame();
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(shown.mock.calls[0]![2]).toBe(marked ? unitId : undefined);
   });
 
   const gambleNote = { t: 'note', ev: { type: 'gambleCoins', stake: 10, multiplier: 2, payout: 20 } };

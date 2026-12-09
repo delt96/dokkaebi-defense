@@ -8,6 +8,7 @@ import {
 } from '../online/models';
 import { arrivalHtml, countdownHtml, renderRows, renderTop, type RowMarks } from '../online/panels';
 import { PEEK_REFUSED_TEXT, peekBandHtml, peekBlocked, peekModel } from '../online/peek';
+import { viewToGameState } from '../net/viewState';
 import { menuHtml, spiritCardHtml, spiritModel, survivorsHtml, survivorsModel } from '../online/spirit';
 import type { LaneScene } from '../LaneScene';
 import { cellCorner, cellPx, CENTER_X, CENTER_Y, NOTICE_SPAN, type WinPlace } from '../layout';
@@ -1301,7 +1302,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
       setHtml(el('right'), survivors ? survivorsHtml(survivors) : '');
       refocusIn(el('right'), mark, '.sv-watch');
     } else {
-      renderRight(s, {
+      renderRight(ownBoard(), {
         ...(view ? { online: true, notices: [...moved, ...rightNotices(now)] } : {}),
         ...(s.data.economy?.market ? { market: sides.right === 'market' } : {}),
         quests: questBox(),
@@ -1522,10 +1523,11 @@ ${dex.mine.join()}`;
     shownMarket = sides.right === 'market' && e ? marketModel(e, s) : null;
     if ((sides.right === 'quests' && !e) || (sides.right === 'market' && !shownMarket)) sides = closeSide(sides, 'right');
     const held = heldCoins(reveal);
-    const right = sides.right === 'upgrades' ? { cls: 'upgrades', html: upgradesHtml(s, wins, held, numKeys) }
+    const mine = ownBoard();
+    const right = sides.right === 'upgrades' ? { cls: 'upgrades', html: upgradesHtml(mine, wins, held, numKeys) }
       : sides.right === 'quests' && e ? {
         cls: 'quest-modal',
-        html: questListHtml(questRows(e, s, online), questFocus, huntRows(e, s), { wins, bar: rightBarHtml(s, held, coinFx?.spot === 'win') }),
+        html: questListHtml(questRows(e, s, online), questFocus, huntRows(e, s), { wins, bar: rightBarHtml(mine, held, coinFx?.spot === 'win') }),
       } : null;
     const section = (side: Side, w: { cls: string; html: string } | null) =>
       (w ? `<section class="win ${w.cls}" role="dialog" aria-labelledby="win-${side}-title">${w.html}</section>` : '');
@@ -1543,7 +1545,7 @@ ${dex.mine.join()}`;
     const oldBody = rightBox.querySelector<HTMLElement>('.econ-body');
     const bodyTop = oldBody?.scrollTop ?? 0;
     setHtml(rightBox, shownMarket ? econPanelHtml(shownMarket, shownReveal, !ownEcon(), {
-      wins, bar: rightBarHtml(s, held, coinFx?.spot === 'win'), historyOpen, historyCount: gambleHistory.length, tab: marketTab, keys: numKeys,
+      wins, bar: rightBarHtml(mine, held, coinFx?.spot === 'win'), historyOpen, historyCount: gambleHistory.length, tab: marketTab, keys: numKeys,
     }) : section('right', right));
     const panel = marketPanel();
     if (panel) {
@@ -1597,8 +1599,17 @@ ${dex.mine.join()}`;
     row.classList.add('dex-flash');
   }
 
+  /** driver.state with the own board in it: while peeking its units and cells are the watched lane's. */
+  function ownBoard(): GameState {
+    const s = driver.state;
+    const view = driver.peeking && opts.data ? opts.view?.() ?? null : null;
+    if (!view) return s;
+    const own = viewToGameState({ ...view, watching: view.me.seat }, opts.data!, view.mine.units, s.tick);
+    return { ...s, slots: own.slots, open: own.open };
+  }
+
   function freeSlot(): boolean {
-    return hasFreeCell(driver.state);
+    return hasFreeCell(ownBoard());
   }
 
   /**
@@ -1612,7 +1623,7 @@ ${dex.mine.join()}`;
     const tame = e && !driver.readOnly ? tameModel(e, s) : null;
     setHtml(el('econ-top'), '');
     placeTame(tame);
-    setHtml(el('econ-bottom'), e ? econBottomHtml(questChips(e, s, view)) : '');
+    setHtml(el('econ-bottom'), e ? econBottomHtml(questChips(e, s, view, !driver.readOnly)) : '');
     // A lane switch keeps the roll: gamble notes come from the own lane whatever lane is on screen, and a roll whose result never comes clears itself (advanceReveal).
     if (!ownEcon()) reveal = null;
     if (!ownEcon() || cellEpoch !== driver.laneEpoch) {
@@ -1630,7 +1641,8 @@ ${dex.mine.join()}`;
     const display = revealDisplay(reveal, now, s.data, scene.reduceEffects);
     if (prior?.phase === 'rolling' && reveal?.phase === 'result' && display) {
       const id = reveal.event.type === 'gambleUnit' ? reveal.event.unitId : undefined;
-      scene.showGambleResult(reveal.tier, display.announcement, id);
+      // the drawn unit is on the own board; another lane on screen reuses its ids
+      scene.showGambleResult(reveal.tier, display.announcement, driver.readOnly ? undefined : id);
       const held = id === undefined ? null : births.reveal(id);
       if (held) showBirth(held, true);
       const grade = reveal.event.type === 'gambleUnit' && reveal.event.defId ? unitDefFast(s.data, reveal.event.defId).grade : undefined;
