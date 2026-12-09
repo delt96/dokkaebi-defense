@@ -29,6 +29,8 @@ export interface Driver {
   readonly online: boolean;
   /** Selection only: no drag, sell or other board command (spirit, or another lane on screen). */
   readOnly: boolean;
+  /** Online only: a living seat is drawing another seat's lane (its own economy stays live). */
+  readonly peeking?: boolean;
   /** Slots drawn faded while a combine or sell on them waits for the server. */
   dimmed: Set<number>;
   /**
@@ -41,6 +43,7 @@ export interface Driver {
   onEvents(cb: Listener): void;
   onAccepted?(cb: (type: Command['type']) => void): void;
   onGambleNotice?(cb: (text: string) => void): void;
+  onPeekNotice?(cb: (text: string, refused: boolean) => void): void;
   onBirthNotice?(cb: (alert: BirthAlert, mine: boolean) => void): void;
   /** Online only: old unit id → new unit id when the server's board replaced a unit in place. */
   onRemap?(cb: (ids: Map<number, number>) => void): void;
@@ -48,7 +51,7 @@ export interface Driver {
   enemyDistance(id: number, d: number): number;
   /** Online only: the drawn lane's seat is out (a spirit), so the scene greys it. */
   laneEliminated?(): boolean;
-  /** Stage 3: the own lane's economy (null without one, or while only watching). */
+  /** Stage 3: the own lane's economy (null without one, or for a spirit). */
   econ?(): EconMine | null;
   /** Online stage 3: deliveries this seat took part in that ended, with the server's reason. */
 }

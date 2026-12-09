@@ -7,6 +7,9 @@ import type { BirthAlert } from '../ui/birth';
 import type { NetClient } from './NetClient';
 import { boardRules, dimmedSlots, predictShop, summonsLeft, type PendingCmd } from './predict';
 import { viewToGameState } from './viewState';
+import { peekNoticeText } from '../online/peek';
+
+const BOARD_COMMANDS = new Set<Command['type']>(['move', 'sell', 'combine', 'store', 'storeAll', 'retrieve', 'sellStored', 'attachItem', 'jigeSwap', 'tame']);
 
 /** Enemies are drawn this many ticks behind the latest server tick (spec 7). */
 const RENDER_LAG_TICKS = 2;
@@ -34,6 +37,7 @@ export class NetDriver implements Driver {
   failed = false;
   readonly online = true;
   readOnly = false;
+  peeking = false;
   dimmed = new Set<number>();
   laneSeat: number;
   laneEpoch = 0;
@@ -103,13 +107,20 @@ export class NetDriver implements Driver {
     });
   }
 
+  onPeekNotice(cb: (text: string, refused: boolean) => void): void {
+    this.net.on(e => {
+      if (e.kind !== 'notice' || (e.msg.kind !== 'peekBack' && e.msg.kind !== 'peekRefused')) return;
+      cb(peekNoticeText(e.msg, this.net.view ?? this.view), e.msg.kind === 'peekRefused');
+    });
+  }
+
   /** Called with old id → new id when a `mine` puts a new unit where one stood (a combine result in its target slot). */
   onRemap(cb: (ids: Map<number, number>) => void): void {
     this.remapListeners.push(cb);
   }
 
   queue(cmd: Command): void {
-    if (this.readOnly) return;
+    if (this.readOnly && (!this.peeking || BOARD_COMMANDS.has(cmd.type))) return;
     // a refused command (spirit, no summons left, slot already waiting) is simply not sent
     if (this.net.send(cmd)) this.refresh();
   }
@@ -120,9 +131,9 @@ export class NetDriver implements Driver {
     this.flushLane();
   }
 
-  /** The own economy from the latest `mine`, pending attaches counted out of the held charms; null while only watching (spirit or another lane). */
+  /** The own economy from the latest `mine`, pending attaches counted out of the held charms; null for a spirit. */
   econ(): EconMine | null {
-    if (this.readOnly) return null;
+    if (this.readOnly && !this.peeking) return null;
     const econ = (this.net.view ?? this.view).mine.econ ?? null;
     return econ?.shop ? { ...econ, shop: predictShop(econ.shop, this.net.pending) } : econ;
   }
@@ -150,6 +161,7 @@ export class NetDriver implements Driver {
     const spirit = view.rows.find(r => r.seat === view.me.seat)?.status === 'spirit';
     const ownLane = view.watching === view.me.seat;
     this.readOnly = spirit || !ownLane;
+    this.peeking = !spirit && !ownLane;
     this.dimmed = ownLane ? dimmedSlots(this.net.pending) : new Set();
     const round = this.state.round;
     this.state = this.build();
