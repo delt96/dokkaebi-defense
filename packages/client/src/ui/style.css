@@ -1068,3 +1068,6 @@ body.online #end-scene { height: 292px; }
 #left .item-pop { left: 0; }
 .unit-item-box { flex: none; position: relative; }
 .unit-item .item-none { color: var(--ink-dim); }
+.lane-row.blocked { opacity: 0.45; cursor: not-allowed; }
+#bottom .card.view-only { color: var(--ink-dim); }
+#bottom .view-only-note { color: var(--ink-dim); margin-left: 8px; }

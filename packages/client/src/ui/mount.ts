@@ -7,6 +7,7 @@ import {
   arrivalModel, CAUSE_TEXT, fallenSeats, gateCountdown, gateDeadlineRound, returnedSeats, rightNotices, STAGE_NAME, supportCount, type GateCountdown,
 } from '../online/models';
 import { arrivalHtml, countdownHtml, renderRows, renderTop, type RowMarks } from '../online/panels';
+import { peekModel } from '../online/peek';
 import { menuHtml, spiritCardHtml, spiritModel, survivorsHtml, survivorsModel } from '../online/spirit';
 import type { LaneScene } from '../LaneScene';
 import { cellCorner, cellPx, CENTER_X, CENTER_Y, NOTICE_SPAN, type WinPlace } from '../layout';
@@ -1301,7 +1302,8 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
       displayedCard = { unitId: null, recipes: [] };
       setHtml(el('bottom'), infoHtml);
     } else {
-      displayedCard = renderBottom(s, selected, online, helpLine ? (s.data.economy?.market ? 'B 장터' : undefined) : null, held, sellArmed(s, selected), targetId, movingId !== null, driver.readOnly, {
+      const peeked = view ? peekModel(view) : null;
+      displayedCard = renderBottom(s, selected, online, helpLine ? (s.data.economy?.market ? 'B 장터' : undefined) : null, held, sellArmed(s, selected), targetId, movingId !== null, peeked ? `${peeked.seat}번 ${peeked.name}의 유닛` : null, {
         shop: driver.readOnly ? null : shop, open: itemMenuId !== null,
       });
     }

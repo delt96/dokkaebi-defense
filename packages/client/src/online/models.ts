@@ -2,6 +2,7 @@ import { difficultySuffix } from '../ui/difficulty';
 import { limitLevel, limitTail, resistText, type LimitLevel } from '../ui/models';
 import type { ClientView, EliminationCause, GameData, RowView } from '@dorandi/logic';
 import type { NetEvent } from '../net/NetClient';
+import { peekModel } from './peek';
 
 /**
  * `chip`: 'current' on the row the 역신 is in now (every living row once it has split), 'next' on the row it goes to after
@@ -63,6 +64,7 @@ export function rowsModel(view: ClientView, data: GameData, returned: ReadonlySe
   const coop = data.coop!;
   const stayTicks = coop.staySeconds * TICKS_PER_SECOND;
   const y = view.yeoksin;
+  const peeked = peekModel(view)?.seat;
   const out: RowModel[] = [];
   for (let seat = 1; seat <= SEATS; seat++) {
     const r = view.rows.find(x => x.seat === seat);
@@ -80,7 +82,7 @@ export function rowsModel(view: ClientView, data: GameData, returned: ReadonlySe
       title: `${seat} ${r.name}${me ? ' · 나' : ''}`,
       count: spirit ? '넋' : String(r.count),
       level,
-      status: statusOf(view, data, r, level, returned.has(seat)),
+      status: seat === peeked && level !== 'danger' && level !== 'over' && !isOffline(r) ? '보는 중' : statusOf(view, data, r, level, returned.has(seat)),
       chip: current ? 'current' : next ? 'next' : null,
       progress: current && !y.split ? Math.min(1, Math.max(0, (view.clock.tick - y.enterTick + 1) / stayTicks)) : null,
       me, spirit, offline: isOffline(r),

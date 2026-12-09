@@ -80,7 +80,7 @@ describe('붙이기 for the evolve charm', () => {
 
     document.body.innerHTML = STAGE_HTML;
     const menuArgs = (slot: number) => {
-      renderBottom(s, slot, true, null, 0, false, null, false, false, { shop: econView(s)!.shop, open: true });
+      renderBottom(s, slot, true, null, 0, false, null, false, null, { shop: econView(s)!.shop, open: true });
       return document.querySelector('#bottom .item-pop')!.textContent!;
     };
     expect(menuArgs(0)).toContain('진화부적');
@@ -121,7 +121,7 @@ describe('the card of an evolved unit', () => {
     expect(html).not.toContain(String(Math.round((MULT - 1) * 100)));
     expect(html).toContain('· 진화');
     document.body.innerHTML = STAGE_HTML;
-    renderBottom(s, 0, true, null, 0, false, null, false, false, { shop: econView(s)!.shop, open: false });
+    renderBottom(s, 0, true, null, 0, false, null, false, null, { shop: econView(s)!.shop, open: false });
     const bottom = document.querySelector('#bottom .card')!.textContent!;
     expect(bottom).not.toContain(`${Math.round((MULT - 1) * 100)}%`);
     expect(bottom).toContain('진');

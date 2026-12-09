@@ -165,7 +165,7 @@ describe('renderBottom', () => {
 
   test('online: watching another lane drops the tip, the board on screen is not mine', () => {
     document.body.innerHTML = STAGE_HTML;
-    renderBottom(emptyGame(4), null, true, 'B 장터', undefined, false, null, false, true);
+    renderBottom(emptyGame(4), null, true, 'B 장터', undefined, false, null, false, '2번 two의 유닛');
     expect(bottom().querySelector('.tip')).toBeNull();
     expect(bottom().textContent).not.toContain('뽑으세요');
   });

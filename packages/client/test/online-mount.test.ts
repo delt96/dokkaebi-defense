@@ -214,9 +214,9 @@ describe('online mountUi', () => {
     expect(banner).not.toContain('냥');
   });
 
-  test('a survivor gets no watch rows (checkpoint 17-19, finding 7)', () => {
+  test('a survivor can peek only at the other living rows, never its own', () => {
     mountOnline(fixtureFull([1, 2, 3]));
-    expect(document.querySelectorAll('#left [data-action="watch"]')).toHaveLength(0);
+    expect(Array.from(document.querySelectorAll<HTMLElement>('#left [data-action="watch"]')).map(b => b.dataset.arg)).toEqual(['2', '3']);
   });
 
   test('the settings window holds the reduce-effects switch and pressing it flips the scene setting', () => {

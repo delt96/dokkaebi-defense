@@ -213,15 +213,16 @@ export interface CardItems { shop: ShopView | null; open: boolean }
  * Online: the selected unit's one-line card under the board, or the help line (null hotkeys = 단축키 안내 줄 off).
  * Solo shows the card in the left panel (soloPanelHtml) and only the help line here. `moving`: the line asks for the cell
  * to move to, in place of the online card and even with the help line off (it is the only word on what the press waits for).
- * `watching`: another lane is on screen, so the first-game tip (about my own board) stays off.
+ * `owner`: another seat's lane is on screen ("2번 name의 유닛"), so the first-game tip (about my own board) stays off
+ * and a selected unit gets a view-only card.
  */
 export function renderBottom(
   state: GameState, selected: number | null, online = false, hotkeys?: string | null, jige?: number, sellArmed = false, target: string | null = null,
-  moving = false, watching = false, items?: CardItems,
+  moving = false, owner: string | null = null, items?: CardItems,
 ) {
   const pick = cardRecipes(state, selected, target);
   const card = online && selected !== null && !moving ? unitCard(state, selected) : null;
-  const tip = hotkeys !== null && selected === null && !moving && !watching ? firstTip(state, nextCombines(state).counts.all > 0) : null;
+  const tip = hotkeys !== null && selected === null && !moving && owner === null ? firstTip(state, nextCombines(state).counts.all > 0) : null;
   const help = hotkeys === null && !moving ? '' : helpLineHtml(hotkeys ?? undefined, {
     selected: selected !== null && !!state.slots[selected], storable: storable(state, selected), quests: !!state.data.economy, jige: !!state.data.economy?.market, pause: !online, online,
     tip, moving,
@@ -229,6 +230,12 @@ export function renderBottom(
   if (!card) {
     setHtml(el('bottom'), help);
     return pick;
+  }
+  if (owner !== null) {
+    setHtml(el('bottom'), `<div class="card view-only"><span class="unit-info"><span class="dot" style="background:${GRADE_COLOR[card.grade]}"></span>
+        <b>${esc(card.name)}</b> · ${card.grade}등급 · ${typeBadgeHtml(state.data, state.slots[selected!]!.defId, true)}</span>
+        <span class="view-only-note">${esc(owner)} · 보기만 할 수 있습니다</span></div>`);
+    return { unitId: null, recipes: [] };
   }
   const { unitId, recipes } = pick;
   const keyed = recipes.filter(option => option.key);

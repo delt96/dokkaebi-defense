@@ -1,6 +1,7 @@
 import type { ClientView, GameData } from '@dorandi/logic';
 import { el, esc, setHtml } from '../ui/dom';
 import { recentKillBar, rowsModel, topModel, yeoksinBarModel, type Arrival, type GateCountdown, type YeoksinBar } from './models';
+import { peekBlocked, peekModel } from './peek';
 import { spiritModel } from './spirit';
 import { SETTINGS_BUTTON } from '../ui/settings';
 
@@ -21,14 +22,17 @@ const NO_MARKS: RowMarks = { birthFlash: new Set(), births: new Map(), fallen: n
 /** `quests` is the folded J line of the 70-round rules, kept in the title bar. */
 export function renderRows(view: ClientView, data: GameData, overlay = '', marks: RowMarks = NO_MARKS): void {
   const spirit = spiritModel(view) !== null;
+  const peek = peekModel(view);
+  const blocked = peekBlocked(view, data);
   const rows = rowsModel(view, data, marks.returned).map(r => {
     if (r.empty) return `<div class="lane-row empty"><div class="line1"><span class="title">${esc(r.title)}</span></div></div>`;
     const seat = view.rows.find(x => x.seat === r.seat)!;
-    const pick = spirit && seat.status === 'alive';
+    const pick = seat.status === 'alive' && (spirit || (r.seat !== view.me.seat ? r.seat !== view.watching : peek !== null));
+    const refused = pick && !spirit && blocked && r.seat !== view.me.seat;
     const fallen = marks.fallen.get(r.seat);
     const classes = [
       'lane-row', r.me ? 'me' : '', r.level !== null && r.level !== 'ok' ? `lv-${r.level}` : '', r.chip === 'current' ? 'current' : '',
-      r.spirit ? 'spirit' : '', r.offline ? 'offline' : '', r.seat === view.watching ? 'watching' : '', pick ? 'pickable' : '',
+      r.spirit ? 'spirit' : '', r.offline ? 'offline' : '', r.seat === view.watching ? 'watching' : '', pick ? 'pickable' : '', refused ? 'blocked' : '',
       marks.birthFlash.has(r.seat) ? 'birth-flash' : '', fallen ? `fallen-${fallen}` : '',
     ].filter(Boolean).join(' ');
     const age = fallen === 'flash' ? marks.fallenAge?.get(r.seat) ?? 0 : 0;
@@ -42,7 +46,7 @@ export function renderRows(view: ClientView, data: GameData, overlay = '', marks
       ? `<span class="chip current">역신</span><i class="bar"><i style="width:${Math.round((r.progress ?? 0) * 100)}%"></i></i>`
       : r.chip === 'next' ? '<span class="chip next">다음</span>' : '';
     const tag = pick ? 'button' : 'div';
-    return `<${tag} class="${classes}"${style} title="${esc(r.title)}"${pick ? ` data-action="watch" data-arg="${r.seat}"` : ''}>
+    return `<${tag} class="${classes}"${style} title="${esc(r.title)}"${pick ? ` data-action="watch" data-arg="${r.seat}"` : ''}${refused ? ' aria-disabled="true"' : ''}>
       <div class="line1"><span class="title">${r.seat} ${esc(seat.name)}</span>${r.me ? '<b class="self">나</b>' : ''}<b class="count">${esc(r.count)}</b></div>
       <div class="line2">${status}${chip}</div>
     </${tag}>`;
