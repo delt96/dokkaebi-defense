@@ -7,6 +7,7 @@ import { econRoundEnd } from './econ/hooks';
 import { checkEnd, moveEnemies, spawnTick } from './flow';
 import { resolveKills } from './combat';
 import { afterCommandHooks, handlers, phases, type PhaseName } from './registry';
+import { ownerSlot } from './big';
 import './units';
 import './combine';
 import './storage';
@@ -61,12 +62,14 @@ const isSlotIndex = (lane: GameState, i: unknown): i is number =>
 
 function staleUnit(lane: GameState, cmd: Command): boolean {
   if (cmd.type === 'move') {
-    if (cmd.unitId !== undefined && isSlotIndex(lane, cmd.from) && lane.slots[cmd.from]?.id !== cmd.unitId) return true;
+    if (cmd.unitId !== undefined && isSlotIndex(lane, cmd.from) && lane.slots[ownerSlot(lane, cmd.from)]?.id !== cmd.unitId) return true;
     if (cmd.toUnitId !== undefined && isSlotIndex(lane, cmd.to) && (lane.slots[cmd.to]?.id ?? null) !== cmd.toUnitId) return true;
     return false;
   }
   if (cmd.type === 'sell' || cmd.type === 'store' || cmd.type === 'attachItem' || (cmd.type === 'combine' && cmd.slot !== undefined)) {
-    return cmd.unitId !== undefined && lane.slots[cmd.slot!]?.id !== cmd.unitId;
+    if (cmd.unitId === undefined) return false;
+    const slot = isSlotIndex(lane, cmd.slot) ? ownerSlot(lane, cmd.slot) : cmd.slot!;
+    return lane.slots[slot]?.id !== cmd.unitId;
   }
   return false;
 }

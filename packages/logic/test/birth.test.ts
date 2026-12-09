@@ -9,6 +9,11 @@ describe('birthOf', () => {
       .toEqual({ via: 'combine', defId: 'bihyeongrang', unitId: 7, grade: 6, hidden: false });
   });
 
+  test('a grade 7 combine is a birth', () => {
+    expect(birthOf(d3, { type: 'combine', replacedUnitId: 1, unitId: 8, defId: 'cheonhadaejanggun', slot: 8 }))
+      .toEqual({ via: 'combine', defId: 'cheonhadaejanggun', unitId: 8, grade: 7, hidden: false });
+  });
+
   test('a grade 5 combine is not', () => {
     expect(birthOf(d3, { type: 'combine', replacedUnitId: 1, unitId: 7, defId: 'top', slot: 0 })).toBeNull();
   });

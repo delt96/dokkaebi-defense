@@ -5,7 +5,7 @@ import { enemyDistanceAt } from '@dorandi/logic';
 import type { Driver } from '../driver';
 import type { BirthAlert } from '../ui/birth';
 import type { NetClient } from './NetClient';
-import { dimmedSlots, predictShop, summonsLeft, type PendingCmd } from './predict';
+import { boardRules, dimmedSlots, predictShop, summonsLeft, type PendingCmd } from './predict';
 import { viewToGameState } from './viewState';
 
 /** Enemies are drawn this many ticks behind the latest server tick (spec 7). */
@@ -60,6 +60,7 @@ export class NetDriver implements Driver {
   constructor(private readonly net: NetClient, private readonly data: GameData, private readonly now: () => number = () => performance.now()) {
     const view = net.view;
     if (!view) throw new Error('NetDriver needs a view (start it after the first full)');
+    net.boardRules = boardRules(data);
     this.view = view;
     this.lastMine = view.mine;
     this.laneSeat = view.watching;

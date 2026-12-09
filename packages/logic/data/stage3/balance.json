@@ -13,7 +13,7 @@
   },
   "coins": { "perKill": 1, "roundEnd": 10, "boss": 60 },
   "bossBuckwheat": 2,
-  "sellPrice": [5, 10, 20, 40, 80, 180],
+  "sellPrice": [5, 10, 20, 40, 80, 180, 400],
   "limit": 60, "limitSeconds": 5, "limitInstantFromRound": 65,
   "summonOddsByRound": [
     { "fromRound": 1, "odds": [1, 0, 0] }
@@ -28,5 +28,6 @@
   "vulnCutsResist": true,
   "resistByRound": { "fromRound": 20, "toRound": 70, "top": 0.55, "cap": 0.8 },
   "zoneSlow": { "pctFactor": 1 },
-  "finalCleanup": true
+  "finalCleanup": true,
+  "grade7FromRound": 51
 }

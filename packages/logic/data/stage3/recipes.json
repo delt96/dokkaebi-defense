@@ -83,5 +83,6 @@
   { "result": "dasikpan", "materials": ["byeoru", "dwiju"], "cost": {"buckwheat": 1} },
   { "result": "seongjudanji", "materials": ["jumadeung", "dwiju"], "cost": {"buckwheat": 1} },
   { "result": "yeongdeunghalmang", "materials": ["dasikpan", "tewak", "jangdok"], "cost": {"buckwheat": 1, "coins": 60} },
-  { "result": "cheonnyeondeungjan", "materials": ["seongjudanji", "gireumteul", "gireumbyeong"], "cost": {"buckwheat": 1, "coins": 60} }
+  { "result": "cheonnyeondeungjan", "materials": ["seongjudanji", "gireumteul", "gireumbyeong"], "cost": {"buckwheat": 1, "coins": 60} },
+  { "result": "cheonhadaejanggun", "materials": ["bihyeongrang", "bangmangidokkaebi", "gamtudokkaebi"], "cost": {"buckwheat": 2, "coins": 150} }
 ]

@@ -4,6 +4,7 @@ export * from './data';
 export { baseData, difficultyData } from './difficulty';
 export * from './validate';
 export * from './lane';
+export * from './big';
 export * from './stats';
 export {
   createEcon, unitValue, nonQuestValue, questLoad, fitsCaps, takeToken, grantQuestTokens, economyVariant, stripEconomy,
@@ -25,15 +26,16 @@ export {
   spawnDue, payRoundEnd, trackLimit, startRound, spawnEnemy, moveEnemies, finishGame,
   enemySpeed, waveOf, toTicks, TICKS_PER_SECOND, enemyDefFast,
 } from './flow';
-export { rollSummon, chooseSlot, pityPick, unitDefFast } from './units';
+export { rollSummon, chooseSlot, pityPick, unitDefFast, moveOnBoard } from './units';
 export {
   availableRecipes, combineEatenItems, combineEatsItem, combinePlan, missingMaterials, needsEvolve, recipesUsing, storedMaterials, type CombinePlan,
 } from './combine';
 export { STORAGE_MAX_GRADE, canStore, pickStored, storedUnits } from './storage';
 export {
   computeHitDamage, attackIntervalTicks, damageBonus, speedBonus, pickTarget, boardDps, resolveKills,
-  roundResistBonus, resistAt, roundResistRange, vulnOf, type ResistRange,
+  roundResistBonus, resistAt, roundResistRange, vulnOf, inRange, type ResistRange,
 } from './combat';
+export { auraAttackPower } from './effects';
 export { upgradeCost } from './upgrades';
 export { applyBossKnockback, bossStunGate } from './bosscontrol';
 export * from './hash';

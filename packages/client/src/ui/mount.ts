@@ -1,5 +1,5 @@
 import {
-  birthOf, laneOf, pickStored, unitDefFast, type ClientView, type Command, type EconMine, type EconNote, type GameData, type GameEvent, type GameState, type GambleCommand, type QuestId, type RowView, type UpgradeId,
+  birthOf, hasFreeCell, laneOf, pickStored, unitDefFast, type ClientView, type Command, type EconMine, type EconNote, type GameData, type GameEvent, type GameState, type GambleCommand, type QuestId, type RowView, type UpgradeId,
 } from '@dorandi/logic';
 import { SPEEDS, type Driver } from '../driver';
 import { isTypingTarget } from '../online/entry';
@@ -842,6 +842,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
     if (hover) el('storage').dataset.drop = hover;
     else delete el('storage').dataset.drop;
   };
+  scene.onRefuse = text => refuse(text, { type: 'move' });
   scene.onBoardDrag = on => el('storage').classList.toggle('board-drag', on);
   // a hovered row lights its cells on the board; touch has no hover (selecting a unit shows its pairs instead)
   for (const id of ['left', 'win-left']) {
@@ -930,7 +931,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
       const tame = r.command.type === 'tame' ? tameRejectText(econ(), r.command.enemyId, r.reason, driver.state.data) : null;
       const table = r.command.type === 'gambleUnit' ? econ()?.market?.gamble?.units.tables[r.command.table] : undefined;
       const gate = table && r.reason === 'gambleRound' ? `큰 보따리는 ${table.fromRound}라운드부터입니다` : null;
-      const text = tame ?? gate ?? rejectText(fullBoard ? 'noSlot' : r.reason);
+      const text = tame ?? gate ?? rejectText(fullBoard ? 'noSlot' : r.reason, driver.state.data);
       const c = r.command;
       const arg = refusalArg(c, driver.state);
       // the battle audio already rang the refusal
@@ -1579,7 +1580,7 @@ ${dex.mine.join()}`;
   }
 
   function freeSlot(): boolean {
-    return driver.state.slots.some((u, i) => !u && driver.state.open[i]);
+    return hasFreeCell(driver.state);
   }
 
   /**

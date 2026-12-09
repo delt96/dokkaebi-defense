@@ -12,6 +12,7 @@ export interface Lane {
   perimeter: number;
   pointAt(d: number): Vec2;
   coverage(cellIndex: number, range: number): [number, number][];
+  coverageFrom(p: Vec2, range: number): [number, number][];
   coverageLength(cellIndex: number, range: number): number;
 }
 
@@ -73,8 +74,7 @@ export function createLane(cols: number, rows: number, frame: { cols: number; ro
     return { ...corners[0]! };
   };
 
-  const coverage = (cellIndex: number, range: number): [number, number][] => {
-    const c = cells[cellIndex]!;
+  const coverageFrom = (c: Vec2, range: number): [number, number][] => {
     const raw: [number, number][] = [];
     for (const s of segments) {
       const wx = s.from.x - c.x;
@@ -102,10 +102,12 @@ export function createLane(cols: number, rows: number, frame: { cols: number; ro
     return merged;
   };
 
+  const coverage = (cellIndex: number, range: number): [number, number][] => coverageFrom(cells[cellIndex]!, range);
+
   const coverageLength = (cellIndex: number, range: number): number =>
     coverage(cellIndex, range).reduce((sum, [a, b]) => sum + (b - a), 0);
 
-  return { cols, rows, frame: { ...frame }, pitch, cells, perimeter, pointAt, coverage, coverageLength };
+  return { cols, rows, frame: { ...frame }, pitch, cells, perimeter, pointAt, coverage, coverageFrom, coverageLength };
 }
 
 export type Zone = 0 | 1 | 2 | 3;

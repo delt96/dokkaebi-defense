@@ -1,7 +1,7 @@
-import { STORAGE_MAX_GRADE, isTamedKind, jigeCandidates, unitDefFast, type GameState, type ShopView } from '@dorandi/logic';
+import { STORAGE_MAX_GRADE, hasFreeCell, isTamedKind, jigeCandidates, unitDefFast, type GameState, type ShopView } from '@dorandi/logic';
 import { GRADE_COLOR, type WinPlace } from '../layout';
 import {
-  ATTACK_RANGE_HINT, REPLACE_ITEM_TEXT, attackRangeText, auraCapText, baseSpec, cardRangeText, combineNoteLines, combineOptions, itemShareText, nextCombines, rightModel,
+  ATTACK_RANGE_HINT, BIG_REACH_TEXT, BIG_TAG_TEXT, REPLACE_ITEM_TEXT, attackRangeText, auraCapText, baseSpec, cardRangeText, combineNoteLines, combineOptions, itemShareText, nextCombines, rightModel,
   summonOddsText, unitCard, upgradeInfoText, upgradeRows, type CombineOption, type NextList, type UnitCard,
 } from './models';
 import { el, esc, setHtml } from './dom';
@@ -20,7 +20,7 @@ export interface RightOpts { online?: boolean; notices?: string[]; market?: bool
 
 export function renderRight(state: GameState, opts: RightOpts = {}): void {
   const m = rightModel(state);
-  const needSlot = opts.online === true && !state.slots.some((u, i) => !u && state.open[i]);
+  const needSlot = opts.online === true && !hasFreeCell(state);
   setHtml(el('right'), `
     <div class="res"><b>도깨비불 (뽑기)</b><span>${state.tokens}</span></div>
     <div class="res"><b>엽전</b><span${opts.coinGlow ? ' class="coin-glow"' : ''}>${state.coins - (opts.heldCoins ?? 0)}</span></div>
@@ -83,10 +83,11 @@ export function unitDetailsHtml(state: GameState, selected: number, target: stri
   const head = winHeadHtml({
     side: 'left',
     titleHtml: `${unitFaceHtml(unit.defId, card.name, card.grade)}<b class="ud-name">${esc(card.name)}</b>`
-      + `<span class="ud-grade">${card.grade}등급${card.hidden ? ' · 숨은 유닛' : ''}${card.item?.evolved ? ' · 진화' : ''}</span>${typeBadgeHtml(state.data, unit.defId)}`,
+      + `<span class="ud-grade">${card.grade}등급${card.big ? ` · ${BIG_TAG_TEXT}` : ''}${card.hidden ? ' · 숨은 유닛' : ''}${card.item?.evolved ? ' · 진화' : ''}</span>${typeBadgeHtml(state.data, unit.defId)}`,
     closeLabel: '상세 닫기 (Tab)',
   });
   const stats = `<dl class="ud-stats">${statHtml('공격력', String(card.attack), card.attackBonus)}${statHtml('공격 간격', `${card.interval}초`, card.speedBonus, '속도 ')}${statHtml('사거리', cardRangeText(state.data, card).replace('사거리 ', ''), 0, '', ATTACK_RANGE_HINT)}${statHtml('판매가', `${card.sellPrice}냥`)}</dl>
+    ${card.big ? `<p class="ud-reach">${BIG_REACH_TEXT}</p>` : ''}
     ${card.item ? `<p class="ud-item">아이템 ${esc(card.item.name)}${itemShare(card, 'attack') || itemShare(card, 'speed')}</p>` : ''}`;
   const cap = auraCapText(state.data, unitDefFast(state.data, unit.defId));
   const tagTitle = (t: RoleTag) => (t.role === 'aura' && cap ? ` title="${esc(cap)}"` : '');
@@ -266,7 +267,7 @@ function soloHeadHtml(state: GameState, slot: number, card: UnitCard, skillOpen:
     ? `<button class="skill-line" data-action="skillOpen" aria-expanded="${skillOpen}" title="${esc(card.skillText)}"><span>${esc(lines[0]!)}</span>${OPEN_SVG}</button>`
     : '<span class="skill-line none">특수 능력 없음</span>';
   const head = `<div class="nc-head"><div class="hrow">${unitFaceHtml(defId, card.name, card.grade, true)}<div class="t">`
-    + `<div class="l1"><b>${esc(card.name)}</b>${typeBadgeHtml(state.data, defId, true)}<span class="sub">${card.grade}등급${card.item?.evolved ? ' · 진화' : ''}</span></div>`
+    + `<div class="l1"><b>${esc(card.name)}</b>${typeBadgeHtml(state.data, defId, true)}<span class="sub">${card.grade}등급${card.big ? ` · ${BIG_TAG_TEXT}` : ''}${card.item?.evolved ? ' · 진화' : ''}</span></div>`
     + `<div class="dimt">공격 ${card.attack} · ${card.interval}초마다</div></div></div>`
     + `<div class="dimt" title="${ATTACK_RANGE_HINT}">사거리 ${attackRangeText(state.data, card.range)}</div>${skill}</div>`;
   return skillOpen && lines.length ? `${head}<ul class="nc-skill">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : head;

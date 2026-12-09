@@ -38,7 +38,7 @@ export function canvasInStorage(x: number, y: number, online = false): boolean {
 }
 
 export const GRADE_COLOR: Record<number, string> = {
-  1: '#4f9dff', 2: '#4fd27a', 3: '#b07aff', 4: '#ffb347', 5: '#ff4a3a', 6: '#ffe35a',
+  1: '#4f9dff', 2: '#4fd27a', 3: '#b07aff', 4: '#ffb347', 5: '#ff4a3a', 6: '#ffe35a', 7: '#5ef0e0',
 };
 
 /** The grade dot's shape (circle, square, diamond) so grades that look alike to colour-blind eyes still differ. */
@@ -116,6 +116,10 @@ export function laneToStage(p: Vec2): Vec2 {
 export function laneToCanvas(p: Vec2): Vec2 {
   const s = laneToStage(p);
   return { x: s.x - CENTER_X, y: s.y - CENTER_Y };
+}
+
+export function canvasToLane(p: Vec2): Vec2 {
+  return { x: (p.x + CENTER_X - GRID_LEFT) / CELL, y: (p.y + CENTER_Y - GRID_TOP) / CELL };
 }
 
 /** A cell's drawn size in stage pixels. */

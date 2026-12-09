@@ -2,7 +2,8 @@ import { difficultySuffix } from './difficulty';
 import {
   attackIntervalTicks, damageBonus, laneOf, speedBonus, unitAttack, combineEatenItems, combinePlan, shopItem, countNormalEnemies, evolveMult, itemOf, needsEvolve, missingMaterials,
   storedMaterials, availableRecipes, unitDefFast, upgradeCost, unitRange, summonOddsForRound, roundResistRange,
-  type DamageType, type Effect, type GameData, type GameState, type RecipeDef, type SkillDef, type StatusArea, type Trigger, type UnitDef, type UpgradeId,
+  blockCells, blockCenter, boardOf, hasFreeCell, combineLockRound, dist, footprint, isBigDef, moveOnBoard, ownerSlot, unitOrigin,
+  type DamageType, type RejectReason, type Effect, type GameData, type GameState, type RecipeDef, type SkillDef, type StatusArea, type Trigger, type UnitDef, type UpgradeId,
 } from '@dorandi/logic';
 import { ROLE_LABEL, unitRoles, type RoleTag } from './dex-roles';
 
@@ -312,11 +313,41 @@ export function moveStep(state: GameState, selected: number | null, moving: bool
   if (input.kind === 'toggle') return { moving: selected !== null && !moving };
   if (input.kind === 'cancel') return selected !== null && moving ? { moving: false } : { moving: false, select: null };
   if (selected === null || !moving) {
-    return input.kind === 'again' && selected !== null ? { moving: true } : { moving: false, select: input.slot };
+    if (input.kind === 'again' && selected !== null) return { moving: true };
+    return { moving: false, select: input.slot === null ? null : ownerSlot(state, input.slot) };
   }
   const to = input.slot;
-  if (to === null || to === selected || !state.open[to]) return { moving: false };
+  const own = footprint(state, selected);
+  if (to === null || own.includes(to)) return { moving: false };
+  if (own.length > 1) {
+    const block = blockTapped(state, selected, to);
+    return block === null ? { moving: false } : { moving: false, move: { from: selected, to: block } };
+  }
+  const refusal = moveRefusal(state, selected, to);
+  if (refusal !== null && refusal !== 'blocked') return { moving: false };
   return { moving: false, move: { from: selected, to } };
+}
+
+/** What the move rule would answer, tried on a copy of the board (nothing changes). */
+export function moveRefusal(state: GameState, from: number, to: number): RejectReason | null {
+  return moveOnBoard({ ...boardOf(state), slots: state.slots.slice() }, from, to);
+}
+
+/**
+ * Where a tap on `cell` sends the 2x2 unit at `anchor`: of the blocks holding that cell, one it can go to before one
+ * it cannot (that one is still sent, so the rule's refusal is shown), then the one nearest its block.
+ */
+export function blockTapped(state: GameState, anchor: number, cell: number): number | null {
+  const lane = laneOf(state);
+  const here = unitOrigin(state, anchor);
+  let best: number | null = null;
+  let bestKey: [number, number] = [0, 0];
+  for (let a = 0; a < lane.cols * lane.rows; a++) {
+    if (!blockCells(lane, a)?.includes(cell)) continue;
+    const key: [number, number] = [moveRefusal(state, anchor, a) === null ? 0 : 1, dist(blockCenter(lane, a), here)];
+    if (best === null || key[0] < bestKey[0] || (key[0] === bestKey[0] && key[1] < bestKey[1] - 1e-9)) { best = a; bestKey = key; }
+  }
+  return best;
 }
 
 export interface Notice { text: string; until: number }
@@ -334,7 +365,7 @@ export function summonOddsText(data: GameData, round: number): string {
 
 export function rightModel(state: GameState): { canSummon: boolean; canConvert: boolean } {
   const live = state.phase !== 'ended' && state.tokens > 0;
-  const freeCell = state.slots.some((u, i) => !u && state.open[i]);
+  const freeCell = hasFreeCell(state);
   return {
     canSummon: live && freeCell, canConvert: live,
   };
@@ -342,6 +373,8 @@ export function rightModel(state: GameState): { canSummon: boolean; canConvert: 
 
 const REJECT_TEXT: Record<string, string> = {
   noSlot: '빈 칸이 없습니다',
+  noBigSlot: '빈 2×2 자리가 없어 7등급을 만들 수 없어요',
+  blocked: '7등급 자리를 침범해요',
   noToken: '도깨비불이 없습니다',
   noCoins: '엽전이 모자랍니다',
   noBuckwheat: '메밀묵이 모자랍니다',
@@ -378,8 +411,24 @@ const REJECT_TEXT: Record<string, string> = {
   notTamed: '진화부적은 길들인 유닛에만 붙습니다',
 };
 
-export function rejectText(reason: string): string | null {
+export const LOCK_ROUND_TAG = (from: number): string => `🔒 ${from}라운드부터`;
+
+export function rejectText(reason: string, data?: GameData): string | null {
+  if (reason === 'locked') {
+    const from = data?.balance.grade7FromRound;
+    return from === undefined ? null : LOCK_ROUND_TAG(from);
+  }
   return REJECT_TEXT[reason] ?? null;
+}
+
+export const BIG_TAG_TEXT = '2×2칸';
+export const BIG_REACH_TEXT = '판 가운데 2×2에서 길 전체에 닿음';
+export const NO_BIG_SLOT_SHORT = '자리 없음';
+
+/** The round a combine of `def` opens, while `round` is before it; null for anything not locked. Mirrors combineLockRound for the dex, which has no game. */
+export function lockedUntil(data: GameData, def: Pick<UnitDef, 'grade'>, round: number): number | null {
+  const from = data.balance.grade7FromRound;
+  return from !== undefined && isBigDef(def) && round < from ? from : null;
 }
 
 /**
@@ -502,12 +551,20 @@ function eatenField(state: GameState, result: string, slot?: number): { eatsItem
   return ids.length ? { eatsItem: true, eaten: ids.map(id => shopItem(state.data, id)?.name ?? id) } : {};
 }
 
+/** Why a grade 7 with every material in hand cannot be made now: the lock, or no free 2x2 block (a currency shortfall comes after). */
+function bigShort(state: GameState, result: string, missing: readonly string[], slot?: number): string | null {
+  if (missing.length || !isBigDef(unitDefFast(state.data, result))) return null;
+  const from = combineLockRound(state, result);
+  if (from !== null) return LOCK_ROUND_TAG(from);
+  return combinePlan(state, result, slot)?.resultSlot === null ? NO_BIG_SLOT_SHORT : null;
+}
+
 /** `slot`: the cell the option's button sends (none for storage and the rows without the selected unit), as combineEatsItem takes it. */
 function optionFor(state: GameState, result: string, missing: readonly string[], slot?: number): CombineOption {
   const { name, grade } = unitDefFast(state.data, result);
   const recipe = state.data.recipes.find(r => r.result === result);
   const cost = costText(recipe);
-  const short = blockedText(state, recipe);
+  const short = bigShort(state, result, missing, slot) ?? blockedText(state, recipe);
   return {
     result, name, grade,
     missing: missing.map(id => unitDefFast(state.data, id).name),
@@ -633,8 +690,10 @@ function boardReady(state: GameState, list: NextList): { result: string; slot: n
   const out: { result: string; slot: number }[] = [];
   for (const row of list.rows) {
     if (!ready(row)) continue;
-    const slot = combinePlan(state, row.result)?.resultSlot ?? null;
-    if (slot !== null) out.push({ result: row.result, slot });
+    const plan = combinePlan(state, row.result);
+    // a grade 7 lands on an empty block, so the cell W selects and the marker sits on is one of its materials
+    const slot = isBigDef(unitDefFast(state.data, row.result)) ? Math.min(...(plan?.board ?? [Infinity])) : plan?.resultSlot ?? null;
+    if (slot !== null && Number.isFinite(slot)) out.push({ result: row.result, slot });
   }
   return out;
 }
@@ -753,7 +812,7 @@ export function upgradeRows(state: GameState): { id: UpgradeId; label: string; l
  * `attackBonus` / `speedBonus` are those bonuses as fractions (0.3 = +30%). `hidden`: a stage 3 unit tamed from a boss.
  */
 export interface UnitCard {
-  name: string; grade: number; hidden: boolean; typeText: '물딜' | '마딜'; skillText: string; usedIn: string[]; roles: RoleTag[];
+  name: string; grade: number; big: boolean; hidden: boolean; typeText: '물딜' | '마딜'; skillText: string; usedIn: string[]; roles: RoleTag[];
   attack: number; attackBonus: number; interval: number; speedBonus: number; range: number; sellPrice: number;
   /**
    * The attached stage 3 item; `short` is the board's corner letter, `evolved` marks the evolve charm.
@@ -801,7 +860,7 @@ export function unitCard(state: GameState, slot: number): UnitCard | null {
       attack: effect?.kind === 'attack' ? effect.pct : effect?.kind === 'evolve' ? evolveMult(state, slot) - 1 : 0, speed: effect?.kind === 'speed' ? effect.pct : 0,
       range: effect?.kind === 'range' ? effect.amount : 0,
     },
-    name: def.name, grade: def.grade, hidden: def.hidden === true, typeText: def.damageType === 'physical' ? '물딜' : '마딜',
+    name: def.name, grade: def.grade, big: isBigDef(def), hidden: def.hidden === true, typeText: def.damageType === 'physical' ? '물딜' : '마딜',
     attack: Math.round(unitAttack(def, state.data.balance) * (1 + attackBonus)), attackBonus,
     interval: attackIntervalTicks(def.interval, fast) * state.data.balance.tickMs / 1000, speedBonus: fast,
     range: unitRange(state, slot), skillText: unitSkillText(state.data, def), usedIn, roles: unitRoles(def),
@@ -811,7 +870,7 @@ export function unitCard(state: GameState, slot: number): UnitCard | null {
 
 /** `hidden`: a stage 3 hidden unit, which is tamed from a boss instead of summoned. `recipeIds` are the material ids. */
 export interface DexEntry {
-  id: string; name: string; grade: number; recipe: string[]; recipeIds: string[]; hidden: boolean;
+  id: string; name: string; grade: number; big: boolean; recipe: string[]; recipeIds: string[]; hidden: boolean;
   typeText: string; range: number; skillText: string; cost: string | null; notes: string[];
   /** what 기술로 찾기 reads: the skill text, the role names and a few plain-word aliases (no spaces) */
   search: string;
@@ -853,7 +912,7 @@ export function dexEntries(data: GameData): DexEntry[] {
   return data.units.map(u => {
     const recipe = data.recipes.find(r => r.result === u.id);
     return {
-      id: u.id, name: u.name, grade: u.grade, hidden: u.hidden === true,
+      id: u.id, name: u.name, grade: u.grade, big: isBigDef(u), hidden: u.hidden === true,
       recipe: (recipe?.materials ?? []).map(name), recipeIds: [...(recipe?.materials ?? [])],
       kind: u.damageType, roles: unitRoles(u),
       makesIds: u.hidden ? data.recipes.filter(r => r.kind === 'tame' && r.materials.includes(u.id)).map(r => r.result) : [],

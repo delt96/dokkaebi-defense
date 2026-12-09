@@ -1,6 +1,7 @@
 import { registerCommand } from '../registry';
 import { toTicks } from '../flow';
 import { unitDefFast } from '../units';
+import { ownerSlot } from '../big';
 import type { Enemy, GameData, GameState, RejectReason, ShopItemDef, Unit } from '../types';
 
 export function shopItem(data: GameData, id: string): ShopItemDef | undefined {
@@ -87,7 +88,7 @@ registerCommand('attachItem', (state, cmd, events) => {
   const econ = state.econ!;
   if (econ.marketOpen === false) return 'marketLocked';
   if ((econ.items?.[cmd.item] ?? 0) < 1) return 'noItem';
-  const unit = Number.isInteger(cmd.slot) && cmd.slot >= 0 ? state.slots[cmd.slot] : undefined;
+  const unit = Number.isInteger(cmd.slot) && cmd.slot >= 0 ? state.slots[ownerSlot(state, cmd.slot)] : undefined;
   if (!unit) return 'noUnit';
   if (item.effect.kind === 'evolve' && !isTamedKind(state.data, unit.defId)) return 'notTamed';
   const replaced = unit.item ?? null;

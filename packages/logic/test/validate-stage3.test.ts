@@ -95,3 +95,39 @@ describe('exclusive recipe checks', () => {
     expect(errs(d => { d.recipes.find(r => r.kind !== 'tame' && d.units.find(u => u.id === r.result)!.grade === 6)!.materials[0] = 'jinegaksi'; }).length).toBeGreaterThan(0);
   });
 });
+
+describe('grade 7 rules', () => {
+  const errs = (edit: (d: ReturnType<typeof loadGameData>) => void) => {
+    const d = structuredClone(loadGameData('stage3'));
+    edit(d);
+    return validateData(d).errors;
+  };
+  const recipe = (d: ReturnType<typeof loadGameData>) => d.recipes.find(r => r.result === 'cheonhadaejanggun')!;
+
+  test('grade 6 units need no recipe use once a grade 7 exists', () => {
+    expect(errs(() => {}).filter(e => e.includes('is not used in any recipe') && e.includes('grade 6'))).toEqual([]);
+  });
+  test('grade 5 units still must be used', () => {
+    const e = errs(d => { for (const r of d.recipes) r.materials = r.materials.filter(m => m !== 'manggeon'); });
+    expect(e.some(x => x.startsWith('unit manggeon (grade 5) is not used in any recipe'))).toBe(true);
+  });
+  test('a grade 7 recipe needs three ordinary grade 6 materials', () => {
+    expect(errs(d => { recipe(d).materials = ['bihyeongrang', 'bangmangidokkaebi', 'janggu']; }))
+      .toContain('recipe cheonhadaejanggun needs three ordinary grade 6 materials');
+    expect(errs(d => { recipe(d).materials = ['bihyeongrang', 'bangmangidokkaebi', 'baekbalbaneulgaksi']; }))
+      .toContain('recipe cheonhadaejanggun needs three ordinary grade 6 materials');
+    expect(errs(d => { recipe(d).materials = ['bihyeongrang', 'bangmangidokkaebi']; }))
+      .toContain('recipe cheonhadaejanggun needs three ordinary grade 6 materials');
+  });
+  test('a grade 7 recipe costs more buckwheat and more coins than a grade 6 one', () => {
+    const msg = 'recipe cheonhadaejanggun must cost more buckwheat and coins than a grade 6 recipe';
+    expect(errs(() => {})).not.toContain(msg);
+    expect(errs(d => { recipe(d).cost = { buckwheat: 1, coins: 150 }; })).toContain(msg);
+    expect(errs(d => { recipe(d).cost = { buckwheat: 2, coins: 60 }; })).toContain(msg);
+    expect(errs(d => { delete recipe(d).cost; })).toContain(msg);
+  });
+  test('a grade 7 unit needs grade7FromRound', () => {
+    expect(errs(d => { delete d.balance.grade7FromRound; })).toContain('grade 7 unit without a valid grade7FromRound');
+    expect(errs(d => { d.balance.grade7FromRound = 99; })).toContain('grade 7 unit without a valid grade7FromRound');
+  });
+});

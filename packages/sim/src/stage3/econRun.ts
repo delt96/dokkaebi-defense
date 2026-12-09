@@ -241,7 +241,7 @@ export function econMatchRun(data: GameData, seed: number, c: EconConfig): { row
         else if (e.type === 'hunt') row.huntFled++;
         else if (e.type === 'combine') {
           const spent = recipeMuk.get(e.defId) ?? 0;
-          if (unitDefFast(d, e.defId).grade === 6) row.finalMuk! += spent;
+          if (unitDefFast(d, e.defId).grade >= 6) row.finalMuk! += spent;
           else row.grade5Muk! += spent;
           if (tameResults.has(e.defId)) row.exclusive!++;
           if (row.firstGrade6Round === null && isNormal6(lane, e.defId)) {

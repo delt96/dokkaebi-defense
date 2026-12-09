@@ -3,6 +3,7 @@ import { registerCommand } from './registry';
 import { addUnit, chooseSlot, unitDefFast } from './units';
 import { onCollectionCombine } from './econ/quests';
 import { isEvolved, isTamedKind } from './econ/shop';
+import { combineLockRound, isBigDef, ownerSlot, pickBigBlock } from './big';
 
 /** Units a combine can use: the board units, then the stored ones. */
 function ownedCounts(state: GameState): Map<string, number> {
@@ -115,6 +116,12 @@ function pickMaterials(state: GameState, recipe: RecipeDef, slot?: number): Mate
     }
   }
 
+  if (isBigDef(unitDefFast(state.data, recipe.result))) {
+    const anchor = pickBigBlock(state, used);
+    const eatenBig = eatenOf(state, recipe, used, stored);
+    return { used, stored, resultSlot: anchor, replacedSlot: -1, eaten: eatenBig };
+  }
+
   let replacedSlot = resultSlot ?? -1;
   if (resultSlot === undefined && equippedUsed.length) {
     resultSlot = pickResultSlot(state, equippedUsed.sort((a, b) => a - b));
@@ -139,18 +146,24 @@ function pickMaterials(state: GameState, recipe: RecipeDef, slot?: number): Mate
     }
   }
 
+  return { used, stored, resultSlot: finalSlot, replacedSlot, eaten: eatenOf(state, recipe, used, stored) };
+}
+
+function eatenOf(state: GameState, recipe: RecipeDef, used: Set<number>, stored: Set<number>): string[] {
+  const storage = state.storage ?? [];
   // the evolve charm an exclusive recipe requires is spent on purpose, not lost by surprise
   const surprise = (u: Unit) => !!u.item && !needsEvolved(state, recipe, u.defId);
   const eaten: string[] = [];
   for (const i of used) if (surprise(state.slots[i]!)) eaten.push(state.slots[i]!.item!);
   for (const j of stored) if (surprise(storage[j]!)) eaten.push(storage[j]!.item!);
-  return { used, stored, resultSlot: finalSlot, replacedSlot, eaten };
+  return eaten;
 }
 
 /** How many of a recipe's materials would come out of storage (bare copies first; within each, board before storage). */
 export function storedMaterials(state: GameState, result: string, slot?: number): number {
   const recipe = state.data.recipes.find(r => r.result === result);
   if (!recipe || !state.storage?.length) return 0;
+  if (slot !== undefined) slot = ownerSlot(state, slot);
   return pickMaterials(state, recipe, slot).stored.size;
 }
 
@@ -159,6 +172,7 @@ export function combineEatenItems(state: GameState, result: string, slot?: numbe
   const recipe = state.data.recipes.find(r => r.result === result);
   if (!recipe || missingFrom(state, recipe.materials).length || needsEvolve(state, recipe)) return [];
   if (slot !== undefined) {
+    slot = ownerSlot(state, slot);
     const chosen = state.slots[slot];
     if (!chosen || !recipe.materials.includes(chosen.defId)) return [];
   }
@@ -201,29 +215,33 @@ export function combinePlan(state: GameState, result: string, slot?: number): Co
   const recipe = state.data.recipes.find(r => r.result === result);
   if (!recipe) return null;
   if (slot !== undefined) {
+    slot = ownerSlot(state, slot);
     const chosen = state.slots[slot];
     if (!chosen || !recipe.materials.includes(chosen.defId)) return null;
   }
   if (missingFrom(state, recipe.materials).length || needsEvolve(state, recipe)) return null;
-  const { used, stored, replacedSlot } = pickMaterials(state, recipe, slot);
-  return { resultSlot: replacedSlot < 0 ? null : replacedSlot, board: [...used], stored: [...stored] };
+  const { used, stored, replacedSlot, resultSlot } = pickMaterials(state, recipe, slot);
+  const big = isBigDef(unitDefFast(state.data, recipe.result));
+  return { resultSlot: big ? resultSlot : replacedSlot < 0 ? null : replacedSlot, board: [...used], stored: [...stored] };
 }
 
 registerCommand('combine', (state, cmd, events) => {
   if (cmd.type !== 'combine') return 'unknown';
-  const chosen = cmd.slot === undefined ? null : state.slots[cmd.slot];
-  if (cmd.slot !== undefined && !chosen) return 'noUnit';
+  const slot = cmd.slot === undefined ? undefined : ownerSlot(state, cmd.slot);
+  const chosen = slot === undefined ? null : state.slots[slot];
+  if (slot !== undefined && !chosen) return 'noUnit';
 
   const recipe = state.data.recipes.find(r => r.result === cmd.result);
   if (!recipe) return 'unknown';
   if (chosen && !recipe.materials.includes(chosen.defId)) return 'missingMaterials';
   if (missingFrom(state, recipe.materials).length) return 'missingMaterials';
   if (needsEvolve(state, recipe)) return 'notEvolved';
+  if (combineLockRound(state, recipe.result) !== null) return 'locked';
   const short = costShortfall(state, recipe);
   if (short) return short;
 
-  const { used, stored, resultSlot, replacedSlot } = pickMaterials(state, recipe, cmd.slot);
-  if (resultSlot === null) return 'noSlot';
+  const { used, stored, resultSlot, replacedSlot } = pickMaterials(state, recipe, slot);
+  if (resultSlot === null) return isBigDef(unitDefFast(state.data, recipe.result)) ? 'noBigSlot' : 'noSlot';
   const storage = state.storage ?? [];
   const replacedUnitId = replacedSlot < 0 ? -1 : state.slots[replacedSlot]!.id;
   if (recipe.cost?.buckwheat) state.buckwheat -= recipe.cost.buckwheat;

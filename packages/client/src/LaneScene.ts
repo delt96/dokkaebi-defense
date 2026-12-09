@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import {
-  STORAGE_MAX_GRADE, countNormalEnemies, laneOf, loopPos, unitDefFast, unitRange, type GameEvent, type GameState, type Lane,
+  STORAGE_MAX_GRADE, blockCells, blockCenter, countNormalEnemies, footprint, isBigDef, isFreeCell, laneOf, loopPos, nearestBlock, ownerSlot,
+  unitDefFast, unitOrigin, unitRange, type GameEvent, type GameState, type Lane, type Vec2,
 } from '@dorandi/logic';
-import { NO_MARKS, itemShort, limitLevel, selectedSlot, type BoardMarks, type LimitLevel } from './ui/models';
+import { NO_MARKS, itemShort, limitLevel, moveRefusal, rejectText, selectedSlot, type BoardMarks, type LimitLevel } from './ui/models';
 import type { Driver } from './driver';
 import type { BirthBanner } from './ui/birth';
-import { CELL, CENTER_H, CENTER_W, CENTER_X, CENTER_Y, GRADE_COLOR, NOTICE_SPAN, canvasInStorage, gradeShape, canvasToCell, cellCorner, cellPx, laneToCanvas } from './layout';
+import { CELL, CENTER_H, CENTER_W, CENTER_X, CENTER_Y, GRADE_COLOR, NOTICE_SPAN, canvasInStorage, gradeShape, canvasToCell, canvasToLane, cellCorner, cellPx, laneToCanvas } from './layout';
 import { FX_DEPTH, FxLayer, type AuraView, type StatusView } from './fx/FxLayer';
 import { ENEMY_IDS, FX_FILES, SMALL_IDS, SPRITE_IDS, enemyFile, enemyKey, loadArt, smallFile, smallKey, spriteFile } from './art';
 import { spriteKey, tameArt } from './sprites';
@@ -87,6 +88,7 @@ export type SelectHow = 'press' | 'again' | 'tap' | 'cancel';
 
 type UnitView = Phaser.GameObjects.Container & {
   targetSlot?: number; motion?: Phaser.Tweens.Tween; unitId: number; defId: string; grade: number; gradeColor: number;
+  span: number;
   itemTag?: Phaser.GameObjects.Text; itemShort?: string | null;
 };
 type EnemyContainer = Phaser.GameObjects.Container & {
@@ -148,6 +150,8 @@ export class LaneScene extends Phaser.Scene {
   onStorageHover?: (hover: 'ok' | 'no' | null) => void;
   /** Told when a board unit drag starts and ends (the page lets the pointer through its storage column meanwhile). */
   onBoardDrag?: (on: boolean) => void;
+  /** Set by the page: a drop the board stops without sending a command says its refusal here. */
+  onRefuse?: (text: string) => void;
   /** Set by the page while a left pillar window covers the storage column: board units cannot be dropped into it. */
   storageCovered = false;
   private storageHover: 'ok' | 'no' | null = null;
@@ -373,10 +377,10 @@ export class LaneScene extends Phaser.Scene {
     this.openKey = this.state.open.map(o => (o ? 1 : 0)).join('');
   }
 
-  private drawCoverage(slot: number, range: number, alpha: number): void {
+  private drawCoverage(origin: Vec2, range: number, alpha: number): void {
     const g = this.coverage;
     g.lineStyle(5, 0xffe08a, alpha);
-    for (const [a, b] of this.lane.coverage(slot, range)) {
+    for (const [a, b] of this.lane.coverageFrom(origin, range)) {
       g.beginPath();
       const start = laneToCanvas(this.lane.pointAt(a));
       g.moveTo(start.x, start.y);
@@ -407,17 +411,17 @@ export class LaneScene extends Phaser.Scene {
       const unit = this.state.slots[slot]!;
       const view = this.units.get(unit.id);
       if (!view) return;
-      const cell = view === this.dragging ? canvasToCell(this.lane, view.x, view.y) : slot;
-      if (cell !== null && this.state.open[cell]) {
+      const origin = this.reachFrom(slot, view);
+      if (origin) {
         const range = unitRange(this.state, slot);
         if (id === this.selectedId) {
-          const center = laneToCanvas(this.lane.cells[cell]!);
+          const center = laneToCanvas(origin);
           this.coverage.lineStyle(1, 0xffe08a, 0.32).strokeCircle(center.x, center.y, range * CELL);
         }
-        this.drawCoverage(cell, range, alpha);
+        this.drawCoverage(origin, range, alpha);
       }
       if (id === this.selectedId) {
-        const half = cellPx(this.lane) / 2 - 1;
+        const half = (cellPx(this.lane) * view.span) / 2 - 1;
         this.overlay.lineStyle(2, 0xffe08a).strokeRect(view.x - half, view.y - half, half * 2, half * 2);
       }
     };
@@ -425,32 +429,88 @@ export class LaneScene extends Phaser.Scene {
     draw(this.selectedId, 0.65);
   }
 
+  /** Where the unit's reach is measured from: its spot, or while dragged the spot a drop would take (null when it would be refused). */
+  private reachFrom(slot: number, view: UnitView): Vec2 | null {
+    if (view !== this.dragging) return this.state.open[slot] ? unitOrigin(this.state, slot) : null;
+    if (view.span > 1) {
+      const block = this.dragBlock();
+      return block !== null && (block === slot || moveRefusal(this.state, slot, block) === null) ? blockCenter(this.lane, block) : null;
+    }
+    const cell = canvasToCell(this.lane, view.x, view.y);
+    return cell !== null && (cell === slot || moveRefusal(this.state, slot, cell) === null) ? this.lane.cells[cell]! : null;
+  }
+
+  /** While a 2x2 unit is dragged over the grid: the block nearest its middle. */
+  private dragBlock(): number | null {
+    const view = this.dragging;
+    if (!view || view.span < 2 || this.dropCell === null) return null;
+    return nearestBlock(this.lane, canvasToLane({ x: view.x, y: view.y }));
+  }
+
   /**
    * ⑭ while dragging: a cream frame on the cell under the pointer (red dashes when it is closed, nothing on the own cell) and
-   * ⇄ on the unit a drop would swap with. ⑯ while moving: cream dashes on every empty open cell.
+   * ⇄ on the unit a drop would swap with; a small unit over a grade 7 gets red dashes on that unit's four cells. A dragged
+   * grade 7 frames the four cells of the nearest block, cream or in red dashes. ⑯ while moving: cream dashes on every cell
+   * a press would move the selected unit to.
    */
   private drawMoveCells(): void {
     const g = this.overlay;
-    const size = cellPx(this.lane);
     if (this.moving && !this.dragging) {
       g.lineStyle(1, MARK_CREAM, 0.8);
-      this.state.slots.forEach((u, slot) => {
-        if (!u && this.state.open[slot]) this.dashedFrame(slot);
-      });
+      for (const slot of this.moveTargets()) this.dashedFrame(slot);
+      return;
+    }
+    const from = this.dragging ? selectedSlot(this.state, this.dragging.unitId) : null;
+    if (from === null) return;
+    if (this.dragging!.span > 1) {
+      const block = this.dragBlock();
+      if (block === null || block === from) return;
+      const cells = blockCells(this.lane, block)!;
+      if (moveRefusal(this.state, from, block) === null) {
+        g.lineStyle(2, MARK_CREAM, 1);
+        for (const c of cells) this.solidFrame(c);
+      } else {
+        g.lineStyle(1, MARK_DANGER, 1);
+        for (const c of cells) this.dashedFrame(c);
+      }
       return;
     }
     const cell = this.dropCell;
-    const from = this.dragging ? selectedSlot(this.state, this.dragging.unitId) : null;
-    if (cell === null || from === null || cell === from) return;
+    if (cell === null || cell === from) return;
+    if (moveRefusal(this.state, from, cell) === 'blocked') {
+      g.lineStyle(1, MARK_DANGER, 1);
+      for (const c of footprint(this.state, ownerSlot(this.state, cell))) this.dashedFrame(c);
+      return;
+    }
     if (!this.state.open[cell]) {
       g.lineStyle(1, MARK_DANGER, 1);
       this.dashedFrame(cell);
       return;
     }
-    const p = cellCorner(this.lane, cell);
     g.lineStyle(2, MARK_CREAM, 1);
-    g.strokeRect(p.x + 1, p.y + 1, size - 2, size - 2);
-    if (this.swapPartner()) this.drawSwapArrow(cell, from);
+    this.solidFrame(cell);
+    if (this.swapPartners().has(cell)) this.drawSwapArrow(cell, from);
+  }
+
+  /** The cells a press sends the selected unit to while moving: free cells, or for a grade 7 the cells of blocks it can take. */
+  private moveTargets(): number[] {
+    const sel = selectedSlot(this.state, this.selectedId);
+    const all = this.lane.cells.map(c => c.index);
+    if (sel === null || footprint(this.state, sel).length < 2) return all.filter(i => isFreeCell(this.state, i));
+    const own = footprint(this.state, sel);
+    const out = new Set<number>();
+    for (const a of all) {
+      const cells = blockCells(this.lane, a);
+      if (!cells || a === sel || moveRefusal(this.state, sel, a) !== null) continue;
+      for (const c of cells) if (!own.includes(c)) out.add(c);
+    }
+    return [...out];
+  }
+
+  private solidFrame(slot: number): void {
+    const p = cellCorner(this.lane, slot);
+    const size = cellPx(this.lane);
+    this.overlay.strokeRect(p.x + 1, p.y + 1, size - 2, size - 2);
   }
 
   /** Dashes along a cell's frame, inset like the solid frame; the line style is the caller's. */
@@ -495,7 +555,7 @@ export class LaneScene extends Phaser.Scene {
 
   private drawGradeShape(view: UnitView): void {
     const g = this.overlay;
-    const corner = 12 * this.lane.pitch * view.scaleY;
+    const corner = (16 * view.span - 4) * this.lane.pitch * view.scaleY;
     const x = view.x - corner;
     const y = view.y - corner;
     const r = GRADE_RADIUS * view.scaleY;
@@ -524,8 +584,8 @@ export class LaneScene extends Phaser.Scene {
       const view = unit && this.units.get(unit.id);
       if (!view?.visible) return;
       const k = this.lane.pitch * view.scaleY;
-      const cx = view.x + 11 * k;
-      const cy = view.y - 11 * k;
+      const cx = view.x + (16 * view.span - 5) * k;
+      const cy = view.y - (16 * view.span - 5) * k;
       const w = 3.5 * view.scaleY;
       const h = 3 * view.scaleY;
       const alpha = (i === 0 ? triangleAlpha(this.time?.now ?? 0, this.reduceFx, this.pulseHeld) : 0.7) * view.alpha;
@@ -587,14 +647,15 @@ export class LaneScene extends Phaser.Scene {
     view.defId = defId;
     view.grade = def.grade;
     view.gradeColor = hex(GRADE_COLOR[def.grade] ?? '#ffffff');
-    const k = this.lane.pitch;
+    view.span = isBigDef(def) ? 2 : 1;
+    const k = this.lane.pitch * view.span;
     if (this.hasTexture(defId)) {
       view.add(this.add.image(0, 0, defId));
     } else {
       view.add(this.add.circle(0, 0, 11 * k, view.gradeColor).setStrokeStyle(1, 0x000000));
       view.add(this.add.text(0, 0, def.name.slice(0, 1), { fontSize: '11px', color: '#10101a', fontFamily: 'sans-serif' }).setOrigin(0.5));
     }
-    view.setSize(cellPx(this.lane), cellPx(this.lane)).setInteractive({ draggable: true, useHandCursor: true }).setDepth(3);
+    view.setSize(cellPx(this.lane) * view.span, cellPx(this.lane) * view.span).setInteractive({ draggable: true, useHandCursor: true }).setDepth(3);
     view.on('pointerover', () => { this.hoveredId = unitId; });
     view.on('pointerout', () => { if (this.hoveredId === unitId) this.hoveredId = null; });
     view.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.notePress(unitId, pointer));
@@ -625,13 +686,24 @@ export class LaneScene extends Phaser.Scene {
       const cell = canvasToCell(this.lane, view.x, view.y);
       const from = selectedSlot(this.state, unitId);
       const live = !this.driver.paused && !this.driver.readOnly;
+      const block = view.span > 1 && cell !== null ? nearestBlock(this.lane, canvasToLane({ x: view.x, y: view.y })) : null;
       if (from !== null && live && this.storageOpen() && canvasInStorage(view.x, view.y, this.driver.online)) {
         // a refused store (grade 3 and up) comes back as a notice and the unit slides home
         this.driver.queue({ type: 'store', slot: from });
         view.targetSlot = undefined;
-      } else if (from !== null && cell !== null && this.state.open[cell] && cell !== from && live) {
+      } else if (from !== null && block !== null && block !== from && live) {
+        // sent even when the rule will refuse it, so the refusal is shown; the unit goes back to its block meanwhile
+        // refusal is read before queueing: online, queue() refreshes the predicted board at once
+        const refusal = moveRefusal(this.state, from, block);
+        this.driver.queue({ type: 'move', from, to: block });
+        if (refusal !== null) view.targetSlot = undefined;
+      } else if (from !== null && view.span === 1 && cell !== null && cell !== from && live && moveRefusal(this.state, from, cell) === null) {
         this.driver.queue({ type: 'move', from, to: cell });
       } else {
+        if (from !== null && view.span === 1 && cell !== null && cell !== from && live && moveRefusal(this.state, from, cell) === 'blocked') {
+          const text = rejectText('blocked');
+          if (text) this.onRefuse?.(text);
+        }
         view.targetSlot = undefined;
       }
       this.dragging = null;
@@ -652,18 +724,29 @@ export class LaneScene extends Phaser.Scene {
     if (!this.press || this.press.at !== pointer.downTime) this.press = { at: pointer.downTime, selected: this.selectedId === unitId };
   }
 
-  /** The unit a dragged one would swap with if dropped now (on an open cell other than its own). */
-  private swapPartner(): { slot: number; from: number } | null {
+  /** The units a dragged one would push aside if dropped now: the one it swaps with, or those in a grade 7's new block. */
+  private swapPartners(): Set<number> {
+    const out = new Set<number>();
+    const view = this.dragging;
+    const from = view ? selectedSlot(this.state, view.unitId) : null;
+    if (!view || from === null) return out;
+    if (view.span > 1) {
+      const block = this.dragBlock();
+      if (block === null || block === from || moveRefusal(this.state, from, block) !== null) return out;
+      const old = footprint(this.state, from);
+      for (const c of blockCells(this.lane, block)!) if (!old.includes(c) && this.state.slots[c]) out.add(c);
+      return out;
+    }
     const cell = this.dropCell;
-    const from = this.dragging ? selectedSlot(this.state, this.dragging.unitId) : null;
-    if (cell === null || from === null || cell === from || !this.state.open[cell] || !this.state.slots[cell]) return null;
-    return { slot: cell, from };
+    if (cell === null || cell === from || !this.state.slots[cell] || moveRefusal(this.state, from, cell) !== null) return out;
+    out.add(cell);
+    return out;
   }
 
   private placeUnits(): void {
     const seen = new Set<number>();
     const dimmed = this.driver.dimmed;
-    const partner = this.swapPartner()?.slot ?? null;
+    const partners = this.swapPartners();
     this.state.slots.forEach((u, slot) => {
       if (!u) return;
       seen.add(u.id);
@@ -682,15 +765,14 @@ export class LaneScene extends Phaser.Scene {
       }
       this.syncItemTag(view, itemShort(this.state, slot));
       // a combine or sell waiting for the server fades its slot; the unit a drop would swap with fades less
-      const alpha = dimmed.has(slot) ? 0.4 : slot === partner ? 0.5 : 1;
+      const alpha = dimmed.has(slot) ? 0.4 : partners.has(slot) ? 0.5 : 1;
       if (view.alpha !== alpha) view.alpha = alpha;
       if (this.dragging === view) return;
       if (view.targetSlot === slot) return;
       view.motion?.stop();
       const fresh = view.targetSlot === undefined;
       view.targetSlot = slot;
-      const c = this.lane.cells[slot]!;
-      const p = laneToCanvas({ x: c.x, y: c.y });
+      const p = laneToCanvas(unitOrigin(this.state, slot));
       if (fresh) view.setPosition(p.x, p.y);
       else view.motion = this.tweens.add({ targets: view, x: p.x, y: p.y, duration: 80 });
     });
@@ -729,7 +811,7 @@ export class LaneScene extends Phaser.Scene {
   private placeItemTag(view: UnitView): void {
     const tag = view.itemTag;
     if (!tag) return;
-    const corner = 11 * this.lane.pitch * view.scaleY;
+    const corner = (16 * view.span - 5) * this.lane.pitch * view.scaleY;
     tag.setPosition(view.x - corner, view.y + corner).setAlpha(view.alpha).setVisible(view.visible);
   }
 

@@ -15,7 +15,7 @@ const store = new Map<string, string>();
 import { NetClient, stage2DataVersion } from '../src/net/NetClient';
 import type { RoomLike } from '../src/net/room';
 import { clearSession, lastName, loadSession, saveSession } from '../src/net/session';
-import { dimmedSlots, predictShop, predictStorage, predictUnits, summonsLeft, type PendingCmd } from '../src/net/predict';
+import { boardRules, dimmedSlots, predictShop, predictStorage, predictUnits, summonsLeft, type PendingCmd } from '../src/net/predict';
 
 class FakeRoom implements RoomLike {
   roomId = 'room-1';
@@ -200,6 +200,51 @@ describe('item commands on the wire', () => {
 });
 
 describe('predict', () => {
+  test('predicted moves of and around a grade 7 match the server', () => {
+    const d3 = withoutMarketLock(loadGameData('stage3'));
+    const match = createMatch(d3, 2, [1, 2]);
+    const lane = match.lanes[1]!;
+    lane.open.fill(true);
+    placeUnitForTest(lane, 'cheonhadaejanggun', 8);
+    for (const c of [2, 3, 10, 0]) placeUnitForTest(lane, 'jipsin', c);
+    const full = buildFull(match, 1, { watching: 1, names, key: 'k', n: 0 });
+    const cmds: Command[] = [
+      { type: 'move', from: 10, to: 9 },
+      { type: 'move', from: 0, to: 15 },
+      { type: 'move', from: 15, to: 2 },
+      { type: 'move', from: 14, to: 9 },
+      { type: 'move', from: 3, to: 4 },
+      { type: 'move', from: 8, to: 5 },
+      { type: 'move', from: 8, to: 21 },
+    ];
+    const pending: PendingCmd[] = [];
+    const ids = () => lane.slots.map(u => u?.id ?? null);
+    cmds.forEach((cmd, i) => {
+      pending.push({ seq: i + 2, ...toWire(cmd, lane) });
+      const predicted = predictUnits(full.mine.units, full.mine.open, pending, boardRules(d3)).map(u => u?.id ?? null);
+      stepMatch(match, [{ seat: 1, seq: i + 2, cmd }]);
+      expect(predicted, `after ${JSON.stringify(cmd)}`).toEqual(ids());
+    });
+    expect(ids().filter(id => id !== null)).toHaveLength(5);
+  });
+
+  test('a covered cell sent from the client carries the grade 7 id', () => {
+    const d3 = withoutMarketLock(loadGameData('stage3'));
+    const match = createMatch(d3, 2, [1, 2]);
+    match.lanes[1]!.open.fill(true);
+    const big = placeUnitForTest(match.lanes[1]!, 'cheonhadaejanggun', 8);
+    const full = buildFull(match, 1, { watching: 1, names, key: 'k', n: 0 });
+    full.mine.lastSeq = 0;
+    const room = new FakeRoom();
+    const net = new NetClient(room, full.dataVersion);
+    room.emit('full', full);
+    net.boardRules = boardRules(d3);
+    net.send({ type: 'move', from: 15, to: 2 });
+    expect(room.sent.at(-1)!.msg.args).toMatchObject({ from: 15, to: 2, unitId: big.id });
+    net.send({ type: 'sell', slot: 9 });
+    expect(room.sent.at(-1)!.msg.args).toEqual({ slot: 9, unitId: big.id });
+  });
+
   test('predictStorage matches the server', () => {
     const d3 = withoutMarketLock(loadGameData('stage3'));
     const match = createMatch(d3, 2, [1, 2]);

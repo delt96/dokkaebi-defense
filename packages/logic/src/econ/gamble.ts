@@ -1,4 +1,5 @@
 import { coinOutcomes, gamblePool } from '../data';
+import { hasFreeCell } from '../big';
 import { registerCommand } from '../registry';
 import { createRng, deriveSeed, nextFloat, nextInt } from '../rng';
 import type { GambleCommand, GambleDef, GambleEvent, GambleOdds, GambleTable, GambleTableDef, GameData, GameState, RejectReason } from '../types';
@@ -38,7 +39,7 @@ export function gambleCheck(state: GameState, cmd: GambleCommand): RejectReason 
   }
   if (state.round < table!.fromRound) return 'gambleRound';
   if (used(count, cmd.table, table!) >= (table!.perRound ?? g.units.perRound)) return 'gambleLimit';
-  if (!state.slots.some((u, i) => !u && state.open[i])) return 'noSlot';
+  if (!hasFreeCell(state)) return 'noSlot';
   if (state.coins < (table!.coinCost ?? 0)) return 'noCoins';
   return state.buckwheat < table!.buckwheatCost ? 'noBuckwheat' : null;
 }

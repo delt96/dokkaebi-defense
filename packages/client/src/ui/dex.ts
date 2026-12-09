@@ -1,7 +1,7 @@
 import type { GameData, GameState } from '@dorandi/logic';
 import { GRADE_COLOR } from '../layout';
 import { missingMaterials } from '@dorandi/logic';
-import { ATTACK_RANGE_HINT, MINE_KEYS, MINE_LABEL, attackRangeText, branchKey, dexEntries, dexShows, materialsOf, recipeTree, roleList, summonOddsText, tameSourceText, treeSize, type DexStep, type RecipeNode } from './models';
+import { ATTACK_RANGE_HINT, BIG_REACH_TEXT, BIG_TAG_TEXT, LOCK_ROUND_TAG, MINE_KEYS, MINE_LABEL, attackRangeText, branchKey, dexEntries, dexShows, materialsOf, recipeTree, roleList, summonOddsText, lockedUntil, tameSourceText, treeSize, type DexStep, type RecipeNode } from './models';
 import { esc } from './dom';
 import { ROLE_LABEL, ROLE_LEGEND, ROLE_ORDER, roleText } from './dex-roles';
 import { withRo } from './josa';
@@ -43,6 +43,9 @@ export function dexHtml(data: GameData, filter = 'all', query = '', round = 1, e
     const more = moreSkills.length || notes
       ? `<details class="dex-more"><summary>더보기</summary>${moreSkills.length ? `<div class="dex-skill">${esc(moreSkills.join(' / '))}</div>` : ''}${notes}</details>`
       : '';
+    const lockFrom = lockedUntil(data, d, round);
+    const lock = lockFrom === null ? '' : ` <span class="dex-lock">${LOCK_ROUND_TAG(lockFrom)} 조합</span>`;
+    const reach = d.big ? `<div class="dex-skill">${BIG_REACH_TEXT}</div>` : '';
     const isOpen = open.has(d.id);
     const toggle = d.recipeIds.length
       ? ` <button class="dex-tree-toggle" data-action="dexTree" data-arg="${esc(d.id)}" aria-expanded="${isOpen}">${isOpen ? '재료 접기 ▴' : '재료 펼치기 ▾'}</button>`
@@ -51,8 +54,8 @@ export function dexHtml(data: GameData, filter = 'all', query = '', round = 1, e
     // one row per unit: an open tree sits right under the recipe line (where it was opened), then the skill line
     return `
     <tr data-dex-id="${esc(d.id)}"><td><span class="dot" style="background:${GRADE_COLOR[d.grade]}"></span>${d.grade}</td>
-    <td>${unitFaceHtml(d.id, d.name, d.grade)}<div class="dex-name">${esc(d.name)}</div>${d.roles.length ? `<div class="dex-roles">${d.roles.map(t => `<span class="role-tag role-${t.role}">${roleText(t)}</span>`).join('')}</div>` : ''}</td><td>${recipe}${d.cost ? ` <span class="combine-cost">+ ${esc(d.cost)}</span>` : ''}${toggle}${d.recipeIds.length ? pinButton(d.id, extra.target ?? null) : ''}${tree ? treeBox(d.id, tree, new Set(extra.unfold ?? [])) : ''}
-    <div class="dex-skill">${d.typeText} · <span title="${ATTACK_RANGE_HINT}">사거리 ${attackRangeText(data, d.range)}</span>${firstSkill ? ` · ${esc(firstSkill)}` : ''}</div>${more}</td></tr>`;
+    <td>${unitFaceHtml(d.id, d.name, d.grade)}<div class="dex-name">${esc(d.name)}</div>${d.big ? `<div class="dex-bigtag">${d.grade}등급 · ${BIG_TAG_TEXT}</div>` : ''}${d.roles.length ? `<div class="dex-roles">${d.roles.map(t => `<span class="role-tag role-${t.role}">${roleText(t)}</span>`).join('')}</div>` : ''}</td><td>${recipe}${d.cost ? ` <span class="combine-cost">+ ${esc(d.cost)}</span>` : ''}${lock}${toggle}${d.recipeIds.length ? pinButton(d.id, extra.target ?? null) : ''}${tree ? treeBox(d.id, tree, new Set(extra.unfold ?? [])) : ''}
+    <div class="dex-skill">${d.typeText} · <span title="${ATTACK_RANGE_HINT}">사거리 ${attackRangeText(data, d.range)}</span>${firstSkill ? ` · ${esc(firstSkill)}` : ''}</div>${reach}${more}</td></tr>`;
   }).join('');
   const grades = [...new Set(entries.map(d => d.grade))].sort((a, b) => a - b);
   const filters = ['all', ...grades.map(String), 'hidden'].map(key => {

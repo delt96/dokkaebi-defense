@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest';
+import { createGame, loadGameData } from '@dorandi/logic';
+import { placeUnitForTest } from '@dorandi/logic/testing';
 import { moveStep } from '../src/ui/models';
 import { mockBoardState } from './fixtures/next-board';
 
@@ -51,4 +53,40 @@ test('with nothing selected there is no moving', () => {
   expect(moveStep(s, null, false, { kind: 'press', slot: 3 })).toEqual({ moving: false, select: 3 });
   expect(moveStep(s, null, false, { kind: 'toggle' })).toEqual({ moving: false });
   expect(moveStep(s, null, false, { kind: 'cancel' })).toEqual({ moving: false, select: null });
+});
+
+describe('moveStep with a grade 7 (2x2 at anchor 8: cells 8, 9, 14, 15)', () => {
+  const BIG = 'cheonhadaejanggun';
+  function board() {
+    const s = createGame(loadGameData('stage3'), 1);
+    s.open.fill(true);
+    placeUnitForTest(s, BIG, 8);
+    placeUnitForTest(s, 'jipsin', 0);
+    return s;
+  }
+  test('a press or tap on a covered cell selects the grade 7', () => {
+    const s = board();
+    expect(moveStep(s, null, false, { kind: 'tap', slot: 15 })).toEqual({ moving: false, select: 8 });
+    expect(moveStep(s, 0, false, { kind: 'press', slot: 9 })).toEqual({ moving: false, select: 8 });
+    expect(moveStep(s, null, false, { kind: 'tap', slot: 20 })).toEqual({ moving: false, select: 20 });
+  });
+  test('moving it, a tap sends it to the nearest block holding that cell', () => {
+    const s = board();
+    expect(moveStep(s, 8, true, { kind: 'tap', slot: 3 })).toEqual({ moving: false, move: { from: 8, to: 2 } });
+    expect(moveStep(s, 8, true, { kind: 'tap', slot: 21 })).toEqual({ moving: false, move: { from: 8, to: 14 } });
+  });
+  test('a block it can go to comes before a nearer one it cannot', () => {
+    const s = board();
+    s.open[2] = false;
+    expect(moveStep(s, 8, true, { kind: 'tap', slot: 3 })).toEqual({ moving: false, move: { from: 8, to: 3 } });
+  });
+  test('a tap on its own cells only ends moving', () => {
+    const s = board();
+    for (const c of [8, 9, 14, 15]) expect(moveStep(s, 8, true, { kind: 'tap', slot: c })).toEqual({ moving: false });
+  });
+  test('a small unit tapped onto a grade 7 cell is sent, so the refusal shows', () => {
+    const s = board();
+    for (const c of [8, 9, 14, 15]) expect(moveStep(s, 0, true, { kind: 'tap', slot: c })).toEqual({ moving: false, move: { from: 0, to: c } });
+    expect(moveStep(s, 0, true, { kind: 'tap', slot: 1 })).toEqual({ moving: false, move: { from: 0, to: 1 } });
+  });
 });

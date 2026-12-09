@@ -1,6 +1,7 @@
 import type { GameState, Unit } from './types';
 import { registerCommand } from './registry';
 import { chooseSlot, unitDefFast } from './units';
+import { ownerSlot } from './big';
 
 /** Only units up to this grade can be put in storage. */
 export const STORAGE_MAX_GRADE = 2;
@@ -39,10 +40,12 @@ const validSlot = (state: GameState, i: unknown): i is number =>
 
 registerCommand('store', (state, cmd) => {
   if (cmd.type !== 'store') return 'unknown';
-  if (!validSlot(state, cmd.slot) || !state.slots[cmd.slot]) return 'noUnit';
-  const unit = state.slots[cmd.slot]!;
+  if (!validSlot(state, cmd.slot)) return 'noUnit';
+  const slot = ownerSlot(state, cmd.slot);
+  const unit = state.slots[slot];
+  if (!unit) return 'noUnit';
   if (!canStore(state, unit)) return 'notStorable';
-  putAway(state, cmd.slot);
+  putAway(state, slot);
   return null;
 });
 
@@ -66,7 +69,7 @@ registerCommand('retrieve', (state, cmd) => {
     if (slot === null) return 'noSlot';
   } else {
     if (!validSlot(state, cmd.slot) || !state.open[cmd.slot]) return 'closedSlot';
-    if (state.slots[cmd.slot]) return 'slotTaken';
+    if (state.slots[cmd.slot] || ownerSlot(state, cmd.slot) !== cmd.slot) return 'slotTaken';
     slot = cmd.slot;
   }
   state.storage!.splice(at, 1);

@@ -1,6 +1,7 @@
 import type { Command, GameState, UpgradeId } from '../types';
 import type { MatchCommand } from './types';
 import type { WireCommand } from './wire';
+import { ownerSlot } from '../big';
 
 const INVALID: MatchCommand = { type: 'invalid' };
 const UPGRADE_IDS: ReadonlySet<string> = new Set<UpgradeId>(['physical', 'magical', 'polish']);
@@ -141,33 +142,34 @@ type OutgoingCommand = Command | { type: 'support'; target: number } | { type: '
 /** Turns a local command into its wire form, filling the unit ids the player saw from `lane`. */
 export function toWire(cmd: OutgoingCommand, lane?: GameState): Omit<WireCommand, 'seq'> {
   const idAt = (slot: number): number | null => lane?.slots[slot]?.id ?? null;
+  const ownerIdAt = (slot: number): number | null => (lane ? idAt(ownerSlot(lane, slot)) : null);
   switch (cmd.type) {
     case 'move':
       return {
         type: 'move',
         args: {
           from: cmd.from, to: cmd.to,
-          unitId: cmd.unitId ?? idAt(cmd.from),
+          unitId: cmd.unitId ?? ownerIdAt(cmd.from),
           toUnitId: cmd.toUnitId !== undefined ? cmd.toUnitId : idAt(cmd.to),
         },
       };
     case 'sell':
-      return { type: 'sell', args: { slot: cmd.slot, unitId: cmd.unitId ?? idAt(cmd.slot) } };
+      return { type: 'sell', args: { slot: cmd.slot, unitId: cmd.unitId ?? ownerIdAt(cmd.slot) } };
     case 'store':
-      return { type: 'store', args: { slot: cmd.slot, unitId: cmd.unitId ?? idAt(cmd.slot) } };
+      return { type: 'store', args: { slot: cmd.slot, unitId: cmd.unitId ?? ownerIdAt(cmd.slot) } };
     case 'retrieve':
       return { type: 'retrieve', args: cmd.slot === undefined ? { defId: cmd.defId } : { defId: cmd.defId, slot: cmd.slot } };
     case 'sellStored':
       return { type: 'sellStored', args: { defId: cmd.defId } };
     case 'combine':
       if (cmd.slot === undefined) return { type: 'combine', args: { result: cmd.result } };
-      return { type: 'combine', args: { result: cmd.result, slot: cmd.slot, unitId: cmd.unitId ?? idAt(cmd.slot) } };
+      return { type: 'combine', args: { result: cmd.result, slot: cmd.slot, unitId: cmd.unitId ?? ownerIdAt(cmd.slot) } };
     case 'upgrade':
       return { type: 'upgrade', args: { id: cmd.id } };
     case 'buyItem':
       return { type: 'buyItem', args: { item: cmd.item } };
     case 'attachItem':
-      return { type: 'attachItem', args: { item: cmd.item, slot: cmd.slot, unitId: cmd.unitId ?? idAt(cmd.slot) } };
+      return { type: 'attachItem', args: { item: cmd.item, slot: cmd.slot, unitId: cmd.unitId ?? ownerIdAt(cmd.slot) } };
     case 'support':
       return { type: 'support', args: { target: cmd.target } };
     case 'jigeSwap': return { type: cmd.type, args: { source: { ...cmd.source }, result: cmd.result } };

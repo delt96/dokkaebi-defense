@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { FX_KEYS, areaSheet, hitKey, pierceSheet, quarterTurn, statusKey, textureKey } from './atlas';
 import { FX_SHEETS, type FxKey } from './manifest';
 import {
-  BLAST_ALPHA, BLAST_MAX, BLAST_MS, BLAST_TINT, FROST_ALPHA, FX_FLAGS, FxBudget, HALO_ALPHA, PRIORITY, PULSE_ALPHA, PULSE_MAX, gradeHex, slowLook, type EnemyStatus, type FxCmd, type FxFlags, type Priority, type ShotStyle,
+  BLAST_ALPHA, BLAST_MAX, BLAST_MS, BLAST_TINT, FROST_ALPHA, FX_FLAGS, FxBudget, HALO_ALPHA, PRIORITY, PULSE_ALPHA, PULSE_MAX, gradeHex, hitScale, slowLook, type EnemyStatus, type FxCmd, type FxFlags, type Priority, type ShotStyle,
 } from './plan';
 import { Pool } from './pool';
 import { BIRTH_MS, BirthQueue, birthBand, birthLine, type BirthBanner } from '../ui/birth';
@@ -223,8 +223,7 @@ export class FxLayer {
   }
 
   private shotHit(enemyId: number, style: ShotStyle, priority: Priority, flip: boolean, now: number): void {
-    const scale = this.budget.reduced || style.grade < 5 ? 1 : style.grade === 6 ? 1.5 : 1.25;
-    this.hitAt(enemyId, hitKey(style), priority, flip, now, scale);
+    this.hitAt(enemyId, hitKey(style), priority, flip, now, hitScale(style, this.budget.reduced));
   }
 
   run(cmd: FxCmd, now: number): void {

@@ -1,7 +1,8 @@
 import {
-  availableRecipes, createRng, deriveSeed, isTamedKind, nextInt, unitAttack, unitDefFast,
+  availableRecipes, combineLockRound, createRng, deriveSeed, isBigDef, isTamedKind, nextInt, unitAttack, unitDefFast,
   type Command, type DamageType, type GameData, type GameState,
 } from '@dorandi/logic';
+import { bigRoom, centreMove } from './bigBot';
 import { cheapestUpgrade, emptyOpenSlots, followBoss, placementFix, summonAll } from '../bots';
 import {
   betterTarget, coinsSpent, evolveCommands, huntCommands, itemCommands, jigeCommands, questCommands, remainingValue, reserveCoins, tameCommands, type EconPolicy, type TargetBot,
@@ -41,7 +42,7 @@ export function remainingNeed(
   const demand = new Map<string, number>([[target, 1]]);
   const missing = new Map<string, number>();
   const kept = new Map<string, number>();
-  for (let g = 6; g >= 1; g--) {
+  for (let g = unitDefFast(state.data, target).grade; g >= 1; g--) {
     for (const [id, n] of [...demand]) {
       if (unitDefFast(state.data, id).grade !== g || n <= 0) continue;
       const keep = Math.min(owned.get(id) ?? 0, n);
@@ -73,6 +74,25 @@ function exclusiveToChase(state: GameState, target: string): string | null {
     && remainingValue(state, r.result) <= limit)?.result ?? null;
 }
 
+/**
+ * The grade 7 chase one grade 6 at a time, since its whole tree does not fit on the board: `current` while it is a
+ * material still missing, else the missing material with the least grade-1 value left, else the grade 7 itself.
+ */
+function bigStep(state: GameState, big: string, current: string | null): string {
+  const held = ownedCounts(state);
+  const missing: string[] = [];
+  for (const m of state.data.recipes.find(r => r.result === big)?.materials ?? []) {
+    const n = held.get(m) ?? 0;
+    if (n > 0) held.set(m, n - 1);
+    else missing.push(m);
+  }
+  if (!missing.length) return big;
+  if (current !== null && missing.includes(current)) return current;
+  return missing
+    .map(id => ({ id, v: remainingValue(state, id) }))
+    .sort((a, b) => a.v - b.v || a.id.localeCompare(b.id))[0]!.id;
+}
+
 /** Slots of the `n` strongest units outside the target tree (kept for boss fights). */
 function strongestOutside(state: GameState, tree: Map<string, number>, n: number): Set<number> {
   const out = state.slots
@@ -87,6 +107,8 @@ const SUPPORT_GUARD = 4;
 const SYNERGY_MARGIN = 4;
 /** From this round the shred policy builds a grade 5 shredder when the board has none. */
 const SHRED_FROM = 31;
+/** From this round the grade 7 policy chases the grade 7 (made from round 51 by the game's lock). */
+export const GRADE7_FROM = 30;
 
 /** Normal grade 6 not yet built with the best synergy score; ties broken by `rng`. */
 function bestSynergyTarget(state: GameState, done: ReadonlySet<string>, current: string | null, rng: ReturnType<typeof createRng>) {
@@ -128,7 +150,9 @@ function sellCandidate(
 /**
  * Chases one grade 6 target at a time: summons everything, builds the highest-grade recipe the
  * target still lacks once holdings are counted, sells outside the tree for room, and keeps 60 coins for the final
- * combine once it owns a grade 5 of the tree. Never sells grade 6.
+ * combine once it owns a grade 5 of the tree. Never sells grade 6. With the grade 7 policy it chases the grade 7 from
+ * round 30 until it holds one, combines it once the round lock lifts (clearing a block first), then keeps it on the
+ * centre block.
  */
 export function targetBot(
   seed: number, opts: { targets?: string[]; policy?: EconPolicy; switchTargets?: boolean; synergy?: boolean } = {},
@@ -142,6 +166,7 @@ export function targetBot(
   let lastRound = -1;
   const policy = opts.policy;
   const shredOn = policy?.shred === true;
+  const grade7On = policy?.grade7 === true;
   /** The grade 5 shredder the board keeps out of recipes, sales and swaps. */
   let support: string | null = null;
   /** The grade 6 target set aside while the shredder is built. */
@@ -173,6 +198,7 @@ export function targetBot(
     decide(state) {
       decisions++;
       if (target === null && decisions === 1) nextTarget(state);
+      const big = grade7On ? state.data.units.find(u => isBigDef(u) && !u.hidden)?.id ?? null : null;
       const holds = (id: string) => state.slots.some(u => u?.defId === id);
       if (exclusive !== null && (holds(exclusive) || !recruitOf(state, exclusive).some(holds))) {
         if (resume) setTarget(state, resume);
@@ -180,7 +206,8 @@ export function targetBot(
         exclusive = null;
         resume = null;
       }
-      if (policy?.tame && exclusive === null && target !== support && target !== null) {
+      const bigPhase = big !== null && state.round >= GRADE7_FROM && !done.has(big) && !holds(big);
+      if (policy?.tame && exclusive === null && target !== support && target !== null && !bigPhase) {
         const pick = exclusiveToChase(state, target);
         if (pick) { exclusive = pick; resume = target; setTarget(state, pick); }
       }
@@ -194,13 +221,17 @@ export function targetBot(
         done.add(target);
         nextTarget(state);
       }
+      if (bigPhase && exclusive === null && target !== support) {
+        const step = bigStep(state, big!, target);
+        if (step !== target) setTarget(state, step);
+      }
       if (support !== null && target !== support && !holds(support)) support = null;
       const shredMain = mainType(state, paused ?? target);
       if (shredOn && support === null && exclusive === null && target !== null && state.round >= SHRED_FROM && lacksShred(state, shredMain)) {
         const pick = pickShredSupport(state, shredMain);
         if (pick) { support = pick; paused = target; setTarget(state, pick); }
       }
-      const building = target !== null && (target === support || target === exclusive);
+      const building = target !== null && (target === support || target === exclusive || bigPhase);
       if (building) {
         // no retargeting until the shredder is held
       } else if (opts.synergy && target !== null && state.round !== lastRound && decisions > 1) {
@@ -228,9 +259,10 @@ export function targetBot(
       let grade = 0;
       for (const r of availableRecipes(state)) {
         const g = unitDefFast(state.data, r).grade;
-        if ((missing.get(r) ?? 0) > 0 && g > grade && !eatsReserved(r)) { recipe = r; grade = g; }
+        if ((missing.get(r) ?? 0) > 0 && g > grade && !eatsReserved(r) && combineLockRound(state, r) === null) { recipe = r; grade = g; }
       }
-      if (recipe) cmds.push({ type: 'combine', result: recipe });
+      const bigRecipe = recipe !== null && isBigDef(unitDefFast(state.data, recipe));
+      if (recipe && !bigRecipe) cmds.push({ type: 'combine', result: recipe });
 
       const main = opts.synergy ? mainType(state, target) : null;
       const protect = policy ? strongestOutside(state, tree, BOSS_GUARD) : new Set<number>();
@@ -238,6 +270,12 @@ export function targetBot(
       if (reservedSlot >= 0) protect.add(reservedSlot);
       // a recruit is kept for its exclusive recipe
       if (policy?.tame) state.slots.forEach((u, i) => { if (u && isTamedKind(state.data, u.defId)) protect.add(i); });
+      if (bigRecipe) {
+        const room = bigRoom(state, recipe!, protect);
+        // room first: the summons queued above would fill the cells it frees
+        if (room) cmds.unshift(...room, { type: 'combine', result: recipe! });
+        else recipe = null;
+      }
       if (emptyOpenSlots(state).length === 0 && state.tokens > 0 && !recipe) {
         const sell = sellCandidate(state, tree, kept, protect, main);
         if (sell !== null) { cmds.push({ type: 'sell', slot: sell }, { type: 'summon' }); }
@@ -260,7 +298,8 @@ export function targetBot(
       }
       const up = holdCoins ? null : main ? synergyUpgrade(state, main, state.coins - keep) : cheapestUpgrade(keep ? { ...state, coins: state.coins - keep } : state);
       if (up) cmds.push({ type: 'upgrade', id: up });
-      const fix = placementFix(state);
+      const centre = big ? centreMove(state) : null;
+      const fix = centre ?? placementFix(state);
       const shredMove = reservedSlot >= 0 && decisions % 4 === 1 ? shredPlacement(state, reservedSlot, shredMain) : null;
       if (fix) cmds.push(fix);
       else if (shredMove) cmds.push(shredMove);

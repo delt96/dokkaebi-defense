@@ -58,6 +58,13 @@ describe('stage 3 economy bot policies', () => {
     expect(reserveCoins(s, T)).toBe(90);
   });
 
+  test('reserveCoins keeps the grade 7 coin cost while the grade 7 is the target', () => {
+    const big = d3.recipes.find(r => r.result === 'cheonhadaejanggun')!;
+    const s = createGame(d3, 1);
+    big.materials.forEach((m, i) => placeUnitForTest(s, m, i));
+    expect(reserveCoins(s, 'cheonhadaejanggun')).toBe(big.cost!.coins);
+  });
+
   test('격파 policy summons a ready target the board can kill, never during a boss or near the limit', () => {
     const s = lane(5, 100);
     s.spawned = d3.balance.spawnCount;

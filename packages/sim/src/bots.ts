@@ -1,5 +1,5 @@
 import {
-  availableRecipes, createRng, deriveSeed, dist, isShared, laneOf, nextInt, unitDefFast, upgradeCost,
+  availableRecipes, coverOwners, createRng, deriveSeed, dist, isBigDef, isShared, laneOf, nextInt, unitDefFast, upgradeCost,
   type Command, type GameState, type UpgradeId,
 } from '@dorandi/logic';
 
@@ -8,10 +8,19 @@ export interface Bot { name: string; decide(state: GameState): Command[] }
 const MELEE_MAX_RANGE = 2.0;
 
 export function emptyOpenSlots(state: GameState): number[] {
+  const owners = coverOwners(state);
   const out: number[] = [];
-  state.slots.forEach((u, i) => { if (!u && state.open[i]) out.push(i); });
+  state.slots.forEach((u, i) => { if (!u && state.open[i] && owners[i] === -1) out.push(i); });
   return out;
 }
+
+const isBigAt = (state: GameState, i: number) => {
+  const u = state.slots[i];
+  return !!u && isBigDef(unitDefFast(state.data, u.defId));
+};
+
+/** Recipes the baseline bots may pick: never a 2x2 result, which needs a cleared block and a round lock. */
+const smallRecipes = (state: GameState) => availableRecipes(state).filter(r => !isBigDef(unitDefFast(state.data, r)));
 
 export function summonAll(state: GameState): Command[] {
   const n = Math.min(state.tokens, emptyOpenSlots(state).length);
@@ -24,7 +33,7 @@ export function clumsyBot(seed: number): Bot {
     name: 'clumsy',
     decide(state) {
       const cmds = summonAll(state);
-      const recipes = availableRecipes(state);
+      const recipes = smallRecipes(state);
       if (recipes.length) cmds.push({ type: 'combine', result: recipes[nextInt(rng, recipes.length)]! });
       return cmds;
     },
@@ -34,7 +43,7 @@ export function clumsyBot(seed: number): Bot {
 function bestRecipe(state: GameState): string | null {
   let best: string | null = null;
   let bestGrade = 0;
-  for (const r of availableRecipes(state)) {
+  for (const r of smallRecipes(state)) {
     const g = unitDefFast(state.data, r).grade;
     if (g > bestGrade) { best = r; bestGrade = g; }
   }
@@ -59,14 +68,14 @@ export function placementFix(state: GameState): Command | null {
   const lane = laneOf(state);
   const empty = emptyOpenSlots(state);
   for (let i = 0; i < state.slots.length; i++) {
-    if (!state.slots[i]) continue;
+    if (!state.slots[i] || isBigAt(state, i)) continue;
     const melee = isMelee(state, i);
     const onEdge = lane.cells[i]!.isEdge;
     if (melee === onEdge) continue;
     const to = empty.find(j => lane.cells[j]!.isEdge === melee);
     if (to !== undefined) return { type: 'move', from: i, to };
     if (melee) {
-      const swap = state.slots.findIndex((u, j) => u && lane.cells[j]!.isEdge && !isMelee(state, j));
+      const swap = state.slots.findIndex((u, j) => u && lane.cells[j]!.isEdge && !isMelee(state, j) && !isBigAt(state, j));
       if (swap >= 0) return { type: 'move', from: i, to: swap };
     }
   }
@@ -96,18 +105,19 @@ export function followBoss(state: GameState): Command[] {
   const at = lane.pointAt(boss.d);
   const d = (i: number) => dist(lane.cells[i]!, at);
   const melee = state.slots
-    .map((u, i) => (u && unitDefFast(state.data, u.defId).range <= MELEE_MAX_RANGE ? i : -1))
+    .map((u, i) => (u && !isBigAt(state, i) && unitDefFast(state.data, u.defId).range <= MELEE_MAX_RANGE ? i : -1))
     .filter(i => i >= 0)
     .sort((a, b) => d(b) - d(a) || a - b);
   const edge = lane.cells.filter(c => c.isEdge && state.open[c.index]).map(c => c.index).sort((a, b) => d(a) - d(b) || a - b);
-  const occupied = new Set(state.slots.map((u, i) => (u ? i : -1)).filter(i => i >= 0));
+  const owners = coverOwners(state);
+  const occupied = new Set(owners.map((o, i) => (o >= 0 ? i : -1)).filter(i => i >= 0));
   const cmds: Command[] = [];
   for (const from of melee.slice(0, 3)) {
     const to = edge.find(j => {
       if (d(j) >= d(from)) return false;
       if (!occupied.has(j)) return true;
       const other = state.slots[j];
-      return !!other && unitDefFast(state.data, other.defId).range > MELEE_MAX_RANGE;
+      return !!other && !isBigAt(state, owners[j]!) && unitDefFast(state.data, other.defId).range > MELEE_MAX_RANGE;
     });
     if (to === undefined) continue;
     cmds.push({ type: 'move', from, to });
