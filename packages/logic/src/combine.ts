@@ -146,12 +146,12 @@ function pickMaterials(state: GameState, recipe: RecipeDef, slot?: number): Mate
     }
   }
 
-  // the evolve charm an exclusive recipe requires is spent on purpose, not lost by surprise
   return { used, stored, resultSlot: finalSlot, replacedSlot, eaten: eatenOf(state, recipe, used, stored) };
 }
 
 function eatenOf(state: GameState, recipe: RecipeDef, used: Set<number>, stored: Set<number>): string[] {
   const storage = state.storage ?? [];
+  // the evolve charm an exclusive recipe requires is spent on purpose, not lost by surprise
   const surprise = (u: Unit) => !!u.item && !needsEvolved(state, recipe, u.defId);
   const eaten: string[] = [];
   for (const i of used) if (surprise(state.slots[i]!)) eaten.push(state.slots[i]!.item!);

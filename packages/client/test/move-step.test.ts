@@ -84,9 +84,9 @@ describe('moveStep with a grade 7 (2x2 at anchor 8: cells 8, 9, 14, 15)', () => 
     const s = board();
     for (const c of [8, 9, 14, 15]) expect(moveStep(s, 8, true, { kind: 'tap', slot: c })).toEqual({ moving: false });
   });
-  test('a small unit tapped onto a grade 7 cell sends nothing', () => {
+  test('a small unit tapped onto a grade 7 cell is sent, so the refusal shows', () => {
     const s = board();
-    for (const c of [8, 9, 14, 15]) expect(moveStep(s, 0, true, { kind: 'tap', slot: c })).toEqual({ moving: false });
+    for (const c of [8, 9, 14, 15]) expect(moveStep(s, 0, true, { kind: 'tap', slot: c })).toEqual({ moving: false, move: { from: 0, to: c } });
     expect(moveStep(s, 0, true, { kind: 'tap', slot: 1 })).toEqual({ moving: false, move: { from: 0, to: 1 } });
   });
 });

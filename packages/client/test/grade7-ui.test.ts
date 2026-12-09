@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createGame, loadGameData, type GameState } from '@dorandi/logic';
 import { forceRound, placeUnitForTest } from '@dorandi/logic/testing';
-import { boardMarks, helperModel, nextCombines, nextPick, rejectText, unitCard } from '../src/ui/models';
+import { boardMarks, helperModel, nextCombines, nextPick, rejectText, rightModel, unitCard } from '../src/ui/models';
 import { dexHtml } from '../src/ui/dex';
-import { unitDetailsHtml } from '../src/ui/panels';
+import { renderRight, unitDetailsHtml } from '../src/ui/panels';
 
 const d3 = loadGameData('stage3');
 const BIG = 'cheonhadaejanggun';
@@ -100,5 +100,51 @@ describe('dex', () => {
   test('the combine cell is locked up to round 50 only', () => {
     expect(dexHtml(d3, '7', '', 50)).toContain('🔒 51라운드부터 조합');
     expect(dexHtml(d3, '7', '', 51)).not.toContain('🔒');
+  });
+});
+
+describe('free cells with a grade 7 on the board', () => {
+  function crowded(): GameState {
+    const s = createGame(d3, 1);
+    forceRound(s, 51);
+    s.open.fill(true);
+    s.tokens = 3;
+    for (let i = 0; i < s.slots.length; i++) if (!s.slots[i]) placeUnitForTest(s, 'jipsin', i);
+    for (const c of [8, 9, 14, 15]) s.slots[c] = null;
+    placeUnitForTest(s, BIG, 8);
+    return s;
+  }
+  test('cells covered by a grade 7 are not free: summon is off', () => {
+    const s = crowded();
+    expect(s.slots[9]).toBeNull();
+    expect(rightModel(s).canSummon).toBe(false);
+  });
+  test('online the panel asks for a free cell', () => {
+    const panel = { innerHTML: '', querySelectorAll: () => [], classList: { toggle: () => {} } };
+    vi.stubGlobal('document', { getElementById: () => panel });
+    try {
+      renderRight(crowded(), { online: true });
+      expect(panel.innerHTML).toContain('빈칸 필요');
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('the selected copy decides 자리 없음', () => {
+  test('two copies of a material: only using the selected one leaves a free 2x2', () => {
+    const s = createGame(d3, 1);
+    forceRound(s, 51);
+    s.open.fill(true);
+    s.coins = 500;
+    s.buckwheat = 5;
+    for (let i = 0; i < s.slots.length; i++) placeUnitForTest(s, 'jipsin', i);
+    for (const c of [8, 9, 14, 15]) s.slots[c] = null;
+    placeUnitForTest(s, MATS[0]!, 8);
+    placeUnitForTest(s, MATS[1]!, 9);
+    placeUnitForTest(s, MATS[2]!, 14);
+    s.slots[0] = null;
+    placeUnitForTest(s, MATS[0]!, 0);
+    const rows = (slot: number) => nextCombines(s, { slot }).rows.find(r => r.result === BIG);
+    expect(rows(8)?.short).toBeUndefined();
+    expect(rows(0)?.short).toBe('자리 없음');
   });
 });

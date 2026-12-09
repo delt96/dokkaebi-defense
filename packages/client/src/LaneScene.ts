@@ -692,8 +692,10 @@ export class LaneScene extends Phaser.Scene {
         view.targetSlot = undefined;
       } else if (from !== null && block !== null && block !== from && live) {
         // sent even when the rule will refuse it, so the refusal is shown; the unit goes back to its block meanwhile
+        // refusal is read before queueing: online, queue() refreshes the predicted board at once
+        const refusal = moveRefusal(this.state, from, block);
         this.driver.queue({ type: 'move', from, to: block });
-        if (moveRefusal(this.state, from, block) !== null) view.targetSlot = undefined;
+        if (refusal !== null) view.targetSlot = undefined;
       } else if (from !== null && view.span === 1 && cell !== null && cell !== from && live && moveRefusal(this.state, from, cell) === null) {
         this.driver.queue({ type: 'move', from, to: cell });
       } else {

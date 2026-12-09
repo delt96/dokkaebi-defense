@@ -1,4 +1,4 @@
-import { STORAGE_MAX_GRADE, isTamedKind, jigeCandidates, unitDefFast, type GameState, type ShopView } from '@dorandi/logic';
+import { STORAGE_MAX_GRADE, hasFreeCell, isTamedKind, jigeCandidates, unitDefFast, type GameState, type ShopView } from '@dorandi/logic';
 import { GRADE_COLOR, type WinPlace } from '../layout';
 import {
   ATTACK_RANGE_HINT, BIG_REACH_TEXT, BIG_TAG_TEXT, REPLACE_ITEM_TEXT, attackRangeText, auraCapText, baseSpec, cardRangeText, combineNoteLines, combineOptions, itemShareText, nextCombines, rightModel,
@@ -20,7 +20,7 @@ export interface RightOpts { online?: boolean; notices?: string[]; market?: bool
 
 export function renderRight(state: GameState, opts: RightOpts = {}): void {
   const m = rightModel(state);
-  const needSlot = opts.online === true && !state.slots.some((u, i) => !u && state.open[i]);
+  const needSlot = opts.online === true && !hasFreeCell(state);
   setHtml(el('right'), `
     <div class="res"><b>도깨비불 (뽑기)</b><span>${state.tokens}</span></div>
     <div class="res"><b>엽전</b><span${opts.coinGlow ? ' class="coin-glow"' : ''}>${state.coins - (opts.heldCoins ?? 0)}</span></div>

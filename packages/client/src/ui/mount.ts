@@ -1,5 +1,5 @@
 import {
-  birthOf, laneOf, pickStored, unitDefFast, type ClientView, type Command, type EconMine, type EconNote, type GameData, type GameEvent, type GameState, type GambleCommand, type QuestId, type RowView, type UpgradeId,
+  birthOf, hasFreeCell, laneOf, pickStored, unitDefFast, type ClientView, type Command, type EconMine, type EconNote, type GameData, type GameEvent, type GameState, type GambleCommand, type QuestId, type RowView, type UpgradeId,
 } from '@dorandi/logic';
 import { SPEEDS, type Driver } from '../driver';
 import { isTypingTarget } from '../online/entry';
@@ -1580,7 +1580,7 @@ ${dex.mine.join()}`;
   }
 
   function freeSlot(): boolean {
-    return driver.state.slots.some((u, i) => !u && driver.state.open[i]);
+    return hasFreeCell(driver.state);
   }
 
   /**

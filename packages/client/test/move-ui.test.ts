@@ -156,11 +156,12 @@ describe('a grade 7 on the board (anchor 8: cells 8, 9, 14, 15)', () => {
     scene.select(21, 'tap');
     expect(moves()).toEqual([{ type: 'move', from: 8, to: 14 }]);
   });
-  test('a small unit sent onto one of its cells sends nothing', () => {
+  test('a small unit sent onto one of its cells is sent anyway, so the rule refusal shows', () => {
     scene.select(JANGDOK);
     key('KeyM');
     scene.select(15, 'tap');
-    expect(moves()).toEqual([]);
+    expect(moves()).toEqual([{ type: 'move', from: JANGDOK, to: 15 }]);
+    expect(slotOf(bigId)).toBe(8);
     expect(scene.moving).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { difficultySuffix } from './difficulty';
 import {
   attackIntervalTicks, damageBonus, laneOf, speedBonus, unitAttack, combineEatenItems, combinePlan, shopItem, countNormalEnemies, evolveMult, itemOf, needsEvolve, missingMaterials,
   storedMaterials, availableRecipes, unitDefFast, upgradeCost, unitRange, summonOddsForRound, roundResistRange,
-  blockCells, blockCenter, boardOf, combineLockRound, dist, footprint, isBigDef, moveOnBoard, ownerSlot, unitOrigin,
+  blockCells, blockCenter, boardOf, hasFreeCell, combineLockRound, dist, footprint, isBigDef, moveOnBoard, ownerSlot, unitOrigin,
   type DamageType, type RejectReason, type Effect, type GameData, type GameState, type RecipeDef, type SkillDef, type StatusArea, type Trigger, type UnitDef, type UpgradeId,
 } from '@dorandi/logic';
 import { ROLE_LABEL, unitRoles, type RoleTag } from './dex-roles';
@@ -323,7 +323,8 @@ export function moveStep(state: GameState, selected: number | null, moving: bool
     const block = blockTapped(state, selected, to);
     return block === null ? { moving: false } : { moving: false, move: { from: selected, to: block } };
   }
-  if (moveRefusal(state, selected, to) !== null) return { moving: false };
+  const refusal = moveRefusal(state, selected, to);
+  if (refusal !== null && refusal !== 'blocked') return { moving: false };
   return { moving: false, move: { from: selected, to } };
 }
 
@@ -364,7 +365,7 @@ export function summonOddsText(data: GameData, round: number): string {
 
 export function rightModel(state: GameState): { canSummon: boolean; canConvert: boolean } {
   const live = state.phase !== 'ended' && state.tokens > 0;
-  const freeCell = state.slots.some((u, i) => !u && state.open[i]);
+  const freeCell = hasFreeCell(state);
   return {
     canSummon: live && freeCell, canConvert: live,
   };
@@ -551,11 +552,11 @@ function eatenField(state: GameState, result: string, slot?: number): { eatsItem
 }
 
 /** Why a grade 7 with every material in hand cannot be made now: the lock, or no free 2x2 block (a currency shortfall comes after). */
-function bigShort(state: GameState, result: string, missing: readonly string[]): string | null {
+function bigShort(state: GameState, result: string, missing: readonly string[], slot?: number): string | null {
   if (missing.length || !isBigDef(unitDefFast(state.data, result))) return null;
   const from = combineLockRound(state, result);
   if (from !== null) return LOCK_ROUND_TAG(from);
-  return combinePlan(state, result)?.resultSlot === null ? NO_BIG_SLOT_SHORT : null;
+  return combinePlan(state, result, slot)?.resultSlot === null ? NO_BIG_SLOT_SHORT : null;
 }
 
 /** `slot`: the cell the option's button sends (none for storage and the rows without the selected unit), as combineEatsItem takes it. */
@@ -563,7 +564,7 @@ function optionFor(state: GameState, result: string, missing: readonly string[],
   const { name, grade } = unitDefFast(state.data, result);
   const recipe = state.data.recipes.find(r => r.result === result);
   const cost = costText(recipe);
-  const short = bigShort(state, result, missing) ?? blockedText(state, recipe);
+  const short = bigShort(state, result, missing, slot) ?? blockedText(state, recipe);
   return {
     result, name, grade,
     missing: missing.map(id => unitDefFast(state.data, id).name),
