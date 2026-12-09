@@ -269,6 +269,8 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
   const peerBirth = new Map<number, { name: string; hidden: boolean; until: number }>();
   // design ⑰: the one notice slot over the lane; #round-banner draws what it shows
   const topSlot = new TopSlot();
+  let backNote: { text: string; until: number } | null = null;
+  let wasPeeking = false;
   const slotNote = (text: string, ms = NOTICE_MS, say?: string) => {
     topSlot.push({ kind: 'note', text, ms, ...(say ? { say } : {}) }, performance.now());
   };
@@ -506,6 +508,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
 
   const act = (action: string, arg: string) => {
     if (driver.failed && action !== 'restart' && action !== 'home' && action !== 'portraitDismiss') return;
+    if (action === 'tame' && driver.peeking) { refuse('내 고개에서 길들일 수 있습니다', { type: 'tame' }); return; }
     if (driver.readOnly && BOARD_ACTIONS.has(action)) return;
     if (!ownEcon() && ECON_ACTIONS.has(action)) return;
     // design ⑦: only a P pause says so; the dex pause takes the keys itself
@@ -807,7 +810,11 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
   }
 
   for (const id of ['top', 'left', 'right', 'bottom', 'modal', 'error', 'econ-top', 'econ-bottom', 'storage', 'tame-anchor', 'target-overlay', 'pause-cover', 'peek-band']) onAction(el(id), act);
-  driver.onPeekNotice?.((text, refused) => (refused ? refuse(text) : say(text, NOTE_MS)));
+  // The reason is drawn on the band spot: a note in the top slot is lost behind the fallen banner or a countdown.
+  driver.onPeekNotice?.((text, refused) => {
+    if (refused) { refuse(text); return; }
+    backNote = { text, until: performance.now() + NOTE_MS };
+  });
   // a press that reaches a locked box anyway (inert is not honoured everywhere) still buys nothing
   for (const side of SIDES) onAction(el(`win-${side}`), (a, g) => { if (!locked()) act(a, g); });
   /** The market or 강화 cell under a pointer and the item its button buys; a locked button takes no pointer, so the cell answers. */
@@ -1242,7 +1249,9 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
     );
     setHtml(el('target-overlay'), target && s.phase !== 'ended' ? targetHtml(target, targetFolded) : '');
     const peek = view && s.phase !== 'ended' ? peekModel(view) : null;
-    setHtml(el('peek-band'), view && peek ? peekBandHtml(peek, view.me.seat) : '');
+    if ((peek && !wasPeeking) || (backNote && now >= backNote.until)) backNote = null;
+    wasPeeking = !!peek;
+    setHtml(el('peek-band'), view && peek ? peekBandHtml(peek, view.me.seat) : backNote ? `<div class="peek-band"><span>${esc(backNote.text)}</span></div>` : '');
     el('stage').classList.toggle('has-target', !!el('target-overlay').firstChild);
     const leftFocus = focusedIn(el('left'));
     // design ⑩: beside the board the helper is the left window and the six rows stay in view
@@ -1367,6 +1376,7 @@ export function mountUi(driver: Driver, scene: LaneScene, hooks: UiHooks = {}, o
     if (!lockOpen && !leftCovered) refocusIn(el('left'), leftFocus, '.nc-list');
     // a redraw of the dex (a board change moves the tree marks) keeps its scroll position
     const dexShown = !soloResult && modal === 'dex';
+    const dexState = dexShown ? ownBoard() : s;
     const listKey = `${dex.filter}
 ${dex.kind}
 ${dex.role}
@@ -1374,7 +1384,7 @@ ${dex.query}
 ${dex.skill}
 ${dex.mine.join()}`;
     const keepTop = dexShown && dexListKey === listKey ? dexScroller()?.scrollTop ?? 0 : 0;
-    setHtml(el('modal'), soloResult ? resultHtml(s, best?.id ?? null) : !online && (modal === 'menu' || modal === 'restartAsk' || modal === 'homeAsk') ? soloMenuHtml(modal) : modal === 'menu' || modal === 'forfeit' ? menuHtml(modal, !!view && spiritModel(view) !== null) : modal === 'settings' ? settingsHtml({ helper: online ? helperOpen() : idleList, solo: !online, reducedFx: !!scene.reduceEffects, help: helpLine, numKeys: { map: numKeys, open: numKeysOpen, data: s.data }, ...(driver.speed !== undefined ? { speed: driver.speed } : {}) }) : dexShown ? dexHtml(s.data,  dex.filter, dex.query, s.round, { back: dex.back, open: dex.open, board: boardUnits(s), unfold: dex.unfold, recent: dexRecent, adv: dex.adv, state: s, target: targetId }, { kind: dex.kind, role: dex.role, skill: dex.skill, mine: dex.mine }) : '');
+    setHtml(el('modal'), soloResult ? resultHtml(s, best?.id ?? null) : !online && (modal === 'menu' || modal === 'restartAsk' || modal === 'homeAsk') ? soloMenuHtml(modal) : modal === 'menu' || modal === 'forfeit' ? menuHtml(modal, !!view && spiritModel(view) !== null) : modal === 'settings' ? settingsHtml({ helper: online ? helperOpen() : idleList, solo: !online, reducedFx: !!scene.reduceEffects, help: helpLine, numKeys: { map: numKeys, open: numKeysOpen, data: s.data }, ...(driver.speed !== undefined ? { speed: driver.speed } : {}) }) : dexShown ? dexHtml(s.data,  dex.filter, dex.query, s.round, { back: dex.back, open: dex.open, board: boardUnits(dexState), unfold: dex.unfold, recent: dexRecent, adv: dex.adv, state: dexState, target: targetId }, { kind: dex.kind, role: dex.role, skill: dex.skill, mine: dex.mine }) : '');
     if (dexShown) {
       const box = dexScroller();
       if (box && box.scrollTop !== keepTop) box.scrollTop = keepTop;
@@ -1555,7 +1565,7 @@ ${dex.mine.join()}`;
       const result = panel.querySelector<HTMLElement>('.gamble-result');
       const history = panel.querySelector<HTMLElement>('.gamble-history');
       if (result) setHtml(result, gambleRevealHtml(shownReveal));
-      if (history) setHtml(history, gambleHistoryHtml(gambleHistory, s, wins === 'inside' ? { folded } : undefined));
+      if (history) setHtml(history, gambleHistoryHtml(gambleHistory, mine, wins === 'inside' ? { folded } : undefined));
       // setHtml put the scroll back while the result and history were still empty, so the browser stopped it short
       const body = panel.querySelector<HTMLElement>('.econ-body');
       if (body && oldBody && body !== oldBody && body.scrollTop !== bodyTop) body.scrollTop = bodyTop;
@@ -1604,8 +1614,8 @@ ${dex.mine.join()}`;
     const s = driver.state;
     const view = driver.peeking && opts.data ? opts.view?.() ?? null : null;
     if (!view) return s;
-    const own = viewToGameState({ ...view, watching: view.me.seat }, opts.data!, view.mine.units, s.tick);
-    return { ...s, slots: own.slots, open: own.open };
+    const own = viewToGameState({ ...view, watching: view.me.seat }, opts.data!, view.mine.units, s.tick, view.mine.storage);
+    return { ...s, slots: own.slots, open: own.open, ...(own.storage ? { storage: own.storage } : {}) };
   }
 
   function freeSlot(): boolean {

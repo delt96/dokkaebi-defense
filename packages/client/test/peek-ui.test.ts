@@ -243,6 +243,7 @@ describe('peeking on the battle screen (stage 3)', () => {
   test('a peekBack notice shows its reason; a peekRefused notice is a refusal', () => {
     const { room, frame } = mount3(full3(2));
     room.emit('notice', { kind: 'peekBack', reason: 'danger', seat: 2 });
+    room.emit('full', full3(1));
     frame();
     expect(document.body.textContent).toContain('내 고개 잡귀가 많아 돌아왔습니다');
     vi.mocked(gameAudio.play).mockClear();
@@ -333,5 +334,78 @@ describe('peeking on the battle screen (stage 3)', () => {
     room.emit('full', full3(2));
     frame();
     expect($('#win-right .gamble-reveal.rolling')).not.toBeNull();
+  });
+
+  test('the return reason stays on the band spot for 2.5 s even when a fallen banner holds the top slot', () => {
+    const { room, net, frame } = mount3(full3(2));
+    const view = net.view!;
+    view.rows = view.rows.map(r => (r.seat === 2 ? { ...r, status: 'spirit' as const, cause: 'limit' as const, eliminatedTick: view.clock.tick } : r));
+    frame();
+    expect($('#round-banner')!.textContent).toContain('2 two 님이 쓰러졌습니다');
+    room.emit('notice', { kind: 'peekBack', reason: 'fallen', seat: 2 });
+    room.emit('full', full3(1));
+    frame();
+    expect($('#peek-band')!.textContent).toContain('2번 two 고개가 뚫려 돌아왔습니다');
+    expect($('#peek-band button')).toBeNull();
+    frame(2000);
+    expect($('#peek-band')!.textContent).toContain('고개가 뚫려 돌아왔습니다');
+    frame(1000);
+    expect($('#peek-band')!.textContent).toBe('');
+  });
+
+  test('peeking again clears the return reason', () => {
+    const { room, frame } = mount3(full3(2));
+    room.emit('notice', { kind: 'peekBack', reason: 'danger', seat: 2 });
+    room.emit('full', full3(1));
+    frame();
+    expect($('#peek-band')!.textContent).toContain('내 고개 잡귀가 많아 돌아왔습니다');
+    room.emit('full', full3(2));
+    frame();
+    expect($('#peek-band')!.textContent).toContain('고개 보는 중');
+    expect($('#peek-band')!.textContent).not.toContain('돌아왔습니다');
+  });
+
+  test('T while peeking says where to tame and sends nothing', () => {
+    const match = createMatch(d3, 5, [1, 2, 3]);
+    stepMatchUntil(match, 700);
+    const full = buildFull(match, 1, { watching: 2, names, key: 'k', n: 0 });
+    const enemy = full.lane.enemies[0]!;
+    full.mine.econ!.tame = [{
+      enemyId: enemy.id, defId: enemy.defId, unit: 'sotlid', cost: { coins: 1 }, needs: null, chance: 0.5, readyTick: 0, deadlineTick: 1e9, why: null,
+    }];
+    const { room, frame } = mount3(full);
+    vi.mocked(gameAudio.play).mockClear();
+    key('KeyT');
+    frame(0);
+    expect($('#slot-say')!.textContent).toBe('내 고개에서 길들일 수 있습니다');
+    expect(gameAudio.play).toHaveBeenCalledWith('error');
+    expect(cmds(room)).toHaveLength(0);
+  });
+
+  test('the gamble history looks up cells on the own board while peeking', () => {
+    const full = full3(2);
+    const cell = full.mine.units.findIndex((u, i) => !u && full.mine.open[i]);
+    full.mine.units[cell] = { id: 901, defId: 'sotlid' };
+    const { room, net, frame } = mount3(full);
+    key('KeyB');
+    const view = net.view!;
+    const ev = { type: 'gambleUnit', table: 'small', defId: 'sotlid', unitId: 901, consolation: 0, jige: false };
+    room.emit('lane', { n: view.n, seat: 2, batches: [{ tick: view.lane.tick + 1, events: [{ t: 'note', ev }] }] });
+    for (let i = 0; i < 12; i++) frame();
+    press($('#win-right .gamble-history-toggle')!);
+    frame();
+    expect($('#win-right .gamble-history')!.textContent).toContain('칸 보기');
+  });
+
+  test('the dex marks materials by the own board while peeking, not the watched one', () => {
+    const { frame } = mount3(full3(2));
+    const open = document.createElement('button');
+    open.dataset.action = 'openDex';
+    $('#left')!.append(open);
+    press(open);
+    frame();
+    const chips = Array.from(document.querySelectorAll('#modal .dex-mats'));
+    expect(chips.length).toBeGreaterThan(0);
+    expect(chips.some(c => c.textContent!.includes('✓'))).toBe(false);
   });
 });

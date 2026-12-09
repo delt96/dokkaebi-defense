@@ -18,6 +18,11 @@ const sharedField = (view: ClientView): SharedField => ({ yeoksin: view.yeoksin?
  * Sounds for one battle page. Lane events give the own lane's sounds (a watched lane only gives
  * boss cues); online, the shared 역신 and the result come from the match view instead.
  */
+/** Economy notes belong to the own player whatever lane is on screen; board events belong to the lane shown. */
+const OWN_NOTES: ReadonlySet<string> = new Set([
+  'jigeSwap', 'questReward', 'tame', 'tameTry', 'hunt', 'gambleCoins', 'gambleUnit', 'itemBought', 'itemAttached',
+]);
+
 export function bindBattleAudio(driver: Driver, net?: NetClient): () => void {
   const { data } = driver.state;
   const grades = new Map(data.units.map(unit => [unit.id, unit.grade]));
@@ -63,7 +68,8 @@ export function bindBattleAudio(driver: Driver, net?: NetClient): () => void {
         case 'roundStart':
         case 'ended': if (!net) syncMusic(driver.state); break;
       }
-      for (const sound of eventSounds(event, { mine, grade, boss, hunt })) gameAudio.play(sound);
+      const own = mine || (driver.peeking === true && OWN_NOTES.has(event.type));
+      for (const sound of eventSounds(event, { mine: own, grade, boss, hunt })) gameAudio.play(sound);
     }
   });
   driver.onAccepted?.(type => {

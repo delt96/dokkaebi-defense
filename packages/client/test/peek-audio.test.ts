@@ -46,4 +46,16 @@ describe('battle audio while peeking', () => {
       expect(played.includes('error')).toBe(rings);
     },
   );
+
+  test.each([
+    [{ type: 'questReward', coins: 5, buckwheat: 0 }, ['reward']],
+    [{ type: 'hunt', outcome: 'won' }, ['reward']],
+    [{ type: 'attack', unitId: 1 }, []],
+    [{ type: 'kill', enemyId: 3 }, []],
+  ])('peeking: own note %j sounds %j, watched board events stay silent', (event, sounds) => {
+    const { driver, emit } = driverFor(true);
+    bindBattleAudio(driver);
+    emit([event]);
+    expect(played).toEqual(sounds);
+  });
 });
