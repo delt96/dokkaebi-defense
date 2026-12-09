@@ -3,7 +3,7 @@ import {
   applyFull, applyLane, applyMine, applyTick, buildFull, diffViews, loadGameData, matchHash, replayMatch, toWire,
   type Ack, type ClientView, type TickMsg,
 } from '@dorandi/logic';
-import { placeUnitForTest } from '@dorandi/logic/testing';
+import { placeUnitForTest, spawnEnemyForTest } from '@dorandi/logic/testing';
 import { normalBot, type Bot } from '@dorandi/sim/src/bots';
 import { spiritSupport } from '@dorandi/sim/src/coop';
 import { FakeLink, send, started, tickOnce, ticks, type Started } from './helpers';
@@ -26,6 +26,10 @@ function viewer(l: FakeLink): () => ClientView {
 }
 
 /** What a fresh full for this seat would look like right now. */
+function crowd(core: Started['core'], seat: number, n: number): void {
+  for (let i = 0; i < n; i++) spawnEnemyForTest(core.match!.lanes[seat]!, 'japgwi', 0, 1e9);
+}
+
 function serverView(r: Started, seat: number): ClientView {
   const { core } = r;
   return applyFull(buildFull(core.match!, seat, { watching: core.watching[seat]!, names: core.names, key: core.keys[seat]!, n: core.n }));
@@ -141,17 +145,12 @@ describe('match room', () => {
       }
     });
   }
-  test('watch: ignored for the living and for bad targets; spirits follow the lowest living seat when theirs falls', () => {
+  test('watch: spirits follow the lowest living seat when theirs falls', () => {
     const r = started(['가', '나', '다']);
-    const { core, deps, links: [a, , c] } = r;
+    const { core, deps, links: [, , c] } = r;
     const fulls = (l: FakeLink) => l.all('full').length;
 
-    // (1) a living seat cannot watch another lane
     ticks(r, 3);
-    const aFulls = fulls(a!);
-    core.message('a', 'watch', { seat: 2 });
-    expect(fulls(a!)).toBe(aFulls);
-    expect(core.watching[1]).toBe(1);
 
     // (2) c forfeits and is moved to the lowest living seat in that same tick
     const cFulls = fulls(c!);
@@ -273,4 +272,96 @@ describe('match room', () => {
     const diffTick = firstDiff < 0 ? (replayed.length === hashes.length ? null : Math.min(replayed.length, hashes.length)) : replayed[firstDiff]![0];
     expect(diffTick, `replay first differs at tick ${diffTick}`).toBeNull();
   }, 300_000);
+});
+
+describe('peek', () => {
+  const danger = (core: Started['core']) => core.match!.data.coop!.danger;
+  test('a living seat peeks at a living lane, keeps its own mine stream, and comes back by pressing its own seat', () => {
+    const r = started(['가', '나', '다']);
+    const { core, deps, links: [a] } = r;
+    ticks(r, 3);
+    core.message('a', 'watch', { seat: 2 });
+    expect(core.watching[1]).toBe(2);
+    expect(a!.last('full')).toMatchObject({ watching: 2, me: { seat: 1 } });
+    const view = viewer(a!);
+    send(core, 'a', 1, 'summon'); tickOnce(core, deps);
+    expect(a!.last('mine')).toMatchObject({ acks: [{ seat: 1, seq: 1, ok: true }] });
+    ticks(r, 30 + (core.match!.tick % 2));
+    expect(view().watching).toBe(2);
+    expect(diffViews(view(), serverView(r, 1))).toEqual([]);
+    core.message('a', 'watch', { seat: 1 });
+    expect(a!.last('full')).toMatchObject({ watching: 1 });
+    const logged = core.log.length;
+    core.message('a', 'watch', { seat: 3 }); core.message('a', 'watch', { seat: 1 }); ticks(r, 2);
+    expect(core.log.length).toBe(logged);
+  });
+  test('watch to the lane already on screen, a fallen seat, or an unknown seat sends no full', () => {
+    const r = started(['가', '나', '다']);
+    const { core, deps, links: [a] } = r;
+    const fulls = () => a!.all('full').length;
+    ticks(r, 3);
+    core.message('a', 'watch', { seat: 1 });
+    expect(fulls()).toBe(1);
+    core.message('a', 'watch', { seat: 2 });
+    const after = fulls();
+    core.message('a', 'watch', { seat: 2 });
+    expect(fulls()).toBe(after);
+    send(core, 'c', 1, 'forfeit'); tickOnce(core, deps);
+    expect(core.match!.seats[3]!.alive).toBe(false);
+    for (const payload of [{ seat: 3 }, { seat: 9 }, { seat: '2' }, null]) {
+      core.message('a', 'watch', payload);
+      expect(fulls(), JSON.stringify(payload)).toBe(after);
+    }
+    expect(core.watching[1]).toBe(2);
+  });
+  test('refused at the danger count of own enemies, allowed one below', () => {
+    const r = started(['가', '나', '다']);
+    const { core, links: [a] } = r;
+    crowd(core, 1, danger(core) - 1); core.message('a', 'watch', { seat: 2 });
+    expect(core.watching[1]).toBe(2);
+    core.message('a', 'watch', { seat: 1 });
+    crowd(core, 1, 1);
+    const fulls = a!.all('full').length;
+    core.message('a', 'watch', { seat: 2 });
+    expect(core.watching[1]).toBe(1);
+    expect(a!.last('notice')).toEqual({ kind: 'peekRefused' });
+    expect(a!.all('full').length).toBe(fulls);
+  });
+  test('sent back with a reason: own lane reaches danger, then the watched lane falls', () => {
+    const r = started(['가', '나', '다']);
+    const { core, deps, links: [a] } = r;
+    core.message('a', 'watch', { seat: 2 }); crowd(core, 1, danger(core)); tickOnce(core, deps);
+    expect(core.watching[1]).toBe(1);
+    expect(a!.all('notice').at(-1)).toEqual({ kind: 'peekBack', reason: 'danger', seat: 2 });
+    expect(a!.last('full')).toMatchObject({ watching: 1 });
+    const types = a!.sent.map(m => m.type);
+    expect(types.lastIndexOf('notice')).toBeLessThan(types.lastIndexOf('full'));
+
+    const r2 = started(['가', '나', '다']);
+    const { core: c2, deps: d2, links: [a2] } = r2;
+    c2.message('a', 'watch', { seat: 2 });
+    send(c2, 'b', 1, 'forfeit'); tickOnce(c2, d2);
+    expect(c2.watching[1]).toBe(1);
+    expect(a2!.all('notice').at(-1)).toEqual({ kind: 'peekBack', reason: 'fallen', seat: 2 });
+    expect(a2!.last('full')).toMatchObject({ watching: 1 });
+  });
+  test('a peeking seat that falls becomes a spirit still watching that lane (no peekBack)', () => {
+    const r = started(['가', '나', '다']);
+    const { core, deps, links: [a] } = r;
+    core.message('a', 'watch', { seat: 2 });
+    send(core, 'a', 1, 'forfeit'); tickOnce(core, deps);
+    expect(core.match!.seats[1]!.alive).toBe(false);
+    expect(core.watching[1]).toBe(2);
+    expect(a!.all('notice').some(n => n.kind === 'peekBack')).toBe(false);
+  });
+  test('rejoin while peeking starts on the own lane', () => {
+    const r = started(['가', '나', '다']);
+    const { core, deps } = r;
+    core.message('a', 'watch', { seat: 2 });
+    const a2 = new FakeLink('a2');
+    core.join(a2, { rejoinKey: core.keys[1] });
+    expect(core.watching[1]).toBe(1);
+    tickOnce(core, deps);
+    expect(a2.last('full')).toMatchObject({ watching: 1 });
+  });
 });

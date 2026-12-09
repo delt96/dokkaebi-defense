@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
-  birthOf, buildFull, buildTick, createMatch, gambleTier, jumpToTick, loadGameData, MatchStreamer, normalizeNickname, parseClientCommand, sameNickname, stepMatch,
+  birthOf, buildFull, buildTick, countNormalEnemies, createMatch, gambleTier, jumpToTick, loadGameData, MatchStreamer, normalizeNickname, parseClientCommand, sameNickname, stepMatch,
   isDifficulty, type Difficulty, MATCH_STAGES, type InputLogEntry, type JoinErrorName, type LaneBatch, type LobbyMsg, type MatchInput, type MatchStage, type MatchState, type NoticeMsg,
   type MatchResult, type RecordedMatch, type ResultMsg,
 } from '@dorandi/logic';
 import { playLogLines } from '../playLog';
+import { peekBatches, peekReturnReason } from './peek';
 
 // Resolve once at process start so an existing room keeps its release identity.
 export const rulesRevision = process.env.DORANDI_RULES_REVISION ?? execFileSync('git', ['rev-parse', 'HEAD'], {
@@ -226,6 +227,7 @@ export class RoomCore {
     }
     this.links.set(link.id, { link, seat });
     this.seats.get(seat)!.linkId = link.id;
+    if (this.match?.seats[seat]?.alive) this.watching[seat] = seat;
     if (this.phase === 'result') {
       this.sendFull(link, seat);
       this.notice(link, { kind: 'rematchReady', seats: [...this.rematchReady] });
@@ -264,9 +266,16 @@ export class RoomCore {
 
   private onWatch(link: ClientLink, seat: number, payload: unknown): void {
     const match = this.match;
-    if (this.phase !== 'playing' || !match || match.seats[seat]?.alive !== false) return;
+    if (this.phase !== 'playing' || !match || !match.seats[seat]) return;
     const target = (payload as { seat?: unknown } | null)?.seat;
     if (typeof target !== 'number' || !match.ring.includes(target) || !match.seats[target]!.alive) return;
+    if (match.seats[seat]!.alive) {
+      if (target === this.watching[seat]) return;
+      if (target !== seat && countNormalEnemies(match.lanes[seat]!) >= match.data.coop!.danger) {
+        this.notice(link, { kind: 'peekRefused' });
+        return;
+      }
+    }
     this.watching[seat] = target;
     this.sendFull(link, seat);
   }
@@ -315,8 +324,16 @@ export class RoomCore {
     const needFull = new Set<number>();
     const alive = match.ring.filter(s => match.seats[s]!.alive);
     for (const seat of match.ring) {
-      if (match.seats[seat]!.alive) continue;
       const w = this.watching[seat]!;
+      if (match.seats[seat]!.alive) {
+        if (w === seat) continue;
+        const reason = peekReturnReason(match, seat, w, step.events);
+        if (!reason) continue;
+        this.watching[seat] = seat;
+        needFull.add(seat);
+        for (const peer of this.links.values()) if (peer.seat === seat) this.notice(peer.link, { kind: 'peekBack', reason, seat: w });
+        continue;
+      }
       if ((w === seat || !match.seats[w]?.alive) && alive.length > 0) {
         this.watching[seat] = alive[0]!;
         needFull.add(seat);
@@ -331,7 +348,8 @@ export class RoomCore {
         if (this.awaitingFull.has(link.id)) continue;
         const w = this.watching[seat]!;
         link.send('tick', tick);
-        link.send('lane', { n: this.n, seat: w, batches: this.pending.get(w) ?? [] });
+        const batches = w === seat ? this.pending.get(w) ?? [] : peekBatches(this.pending.get(w) ?? [], this.pending.get(seat) ?? []);
+        link.send('lane', { n: this.n, seat: w, batches });
       }
       for (const seat of match.ring) this.pending.set(seat, []);
     }
