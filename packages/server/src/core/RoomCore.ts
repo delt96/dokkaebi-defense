@@ -348,7 +348,7 @@ export class RoomCore {
         if (this.awaitingFull.has(link.id)) continue;
         const w = this.watching[seat]!;
         link.send('tick', tick);
-        const batches = w === seat ? this.pending.get(w) ?? [] : peekBatches(this.pending.get(w) ?? [], this.pending.get(seat) ?? []);
+        const batches = w === seat || !match.seats[seat]!.alive ? this.pending.get(w) ?? [] : peekBatches(this.pending.get(w) ?? [], this.pending.get(seat) ?? []);
         link.send('lane', { n: this.n, seat: w, batches });
       }
       for (const seat of match.ring) this.pending.set(seat, []);

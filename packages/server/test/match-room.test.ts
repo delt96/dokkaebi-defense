@@ -25,11 +25,11 @@ function viewer(l: FakeLink): () => ClientView {
   };
 }
 
-/** What a fresh full for this seat would look like right now. */
 function crowd(core: Started['core'], seat: number, n: number): void {
   for (let i = 0; i < n; i++) spawnEnemyForTest(core.match!.lanes[seat]!, 'japgwi', 0, 1e9);
 }
 
+/** What a fresh full for this seat would look like right now. */
 function serverView(r: Started, seat: number): ClientView {
   const { core } = r;
   return applyFull(buildFull(core.match!, seat, { watching: core.watching[seat]!, names: core.names, key: core.keys[seat]!, n: core.n }));
@@ -353,6 +353,18 @@ describe('peek', () => {
     expect(core.match!.seats[1]!.alive).toBe(false);
     expect(core.watching[1]).toBe(2);
     expect(a!.all('notice').some(n => n.kind === 'peekBack')).toBe(false);
+  });
+  test('a spirit watching another lane still receives that lane\'s note events', () => {
+    const r = started(['가', '나', '다']);
+    const { core, deps, links: [a] } = r;
+    send(core, 'a', 1, 'forfeit'); tickOnce(core, deps);
+    expect(core.match!.seats[1]!.alive).toBe(false);
+    core.message('a', 'watch', { seat: 2 });
+    (core as any).pending.get(2).push({ tick: 0, events: [{ t: 'note', ev: { type: 'gambleCoins' } }] });
+    ticks(r, 2);
+    expect(a!.last('lane').seat).toBe(2);
+    const batches = a!.last('lane').batches as { events: { t: string }[] }[];
+    expect(batches.some(b => b.events.some(e => e.t === 'note'))).toBe(true);
   });
   test('rejoin while peeking starts on the own lane', () => {
     const r = started(['가', '나', '다']);
